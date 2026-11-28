@@ -14,8 +14,10 @@ export async function register(
       .run(t.name, t.creator, t.tournament_id);
 
     conn
-      .prepare(`INSERT INTO enrollments (participant_id, team_id) VALUES(?, ?)`)
-      .run(t.creator, lastInsertRowid);
+      .prepare(
+        `INSERT INTO enrollments (participant_id, team_id, tournament_id) VALUES(?, ?, ?)`,
+      )
+      .run(t.creator, lastInsertRowid, t.tournament_id);
 
     return Number(lastInsertRowid);
   });
@@ -34,13 +36,15 @@ export async function unregister(
   const conn = await openDatabase();
   conn
     .prepare(
-      `DELETE FROM teams
-       WHERE tournament_id = ?
-         AND id IN (SELECT team_id FROM enrollments WHERE participant_id = ?)
-         AND EXISTS (
-           SELECT 1 FROM tournaments
-           WHERE id = teams.tournament_id AND team_size = 1
-         )`,
+      `
+      DELETE FROM teams
+      WHERE tournament_id = ?
+        AND id IN (SELECT team_id FROM enrollments WHERE participant_id = ?)
+        AND EXISTS (
+          SELECT 1 FROM tournaments
+          WHERE id = teams.tournament_id AND team_size = 1
+        )
+      `,
     )
     .run(tournament_id, participant_id);
 }

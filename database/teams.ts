@@ -32,8 +32,10 @@ export async function createTeam(t: NewTeam): Promise<number> {
       .run(t.name, t.creator, t.tournament_id);
 
     conn
-      .prepare(`INSERT INTO enrollments (participant_id, team_id) VALUES(?, ?)`)
-      .run(t.creator, lastInsertRowid);
+      .prepare(
+        `INSERT INTO enrollments (participant_id, team_id, tournament_id) VALUES(?, ?, ?)`,
+      )
+      .run(t.creator, lastInsertRowid, t.tournament_id);
 
     return Number(lastInsertRowid);
   });
@@ -49,9 +51,10 @@ export async function deleteTeam(id: number) {
 export async function insertEnrollment(e: Enrollment): Promise<number> {
   const conn = await openDatabase();
   const st = conn.prepare(
-    "INSERT INTO enrollments(participant_id, team_id) VALUES(?, ?)",
+    "INSERT INTO enrollments(participant_id, team_id, tournament_id) VALUES(?, ?, ?)",
   );
-  return st.run(e.participant_id, e.team_id).lastInsertRowid as number;
+  return st.run(e.participant_id, e.team_id, e.tournament_id)
+    .lastInsertRowid as number;
 }
 
 export async function getTeam(id: number): Promise<Team> {
@@ -86,7 +89,12 @@ export async function getTeamsFromTournamentId(
 ): Promise<Team[]> {
   const conn = await openDatabase();
   return conn
-    .prepare<number, DBTeam>("SELECT * FROM teams WHERE tournament_id = ?")
+    .prepare<number, DBTeam>(
+      `
+      SELECT *
+      FROM teams
+      WHERE tournament_id = ?`,
+    )
     .all(tournament_id)
     .map(dbToTeam);
 }
@@ -106,15 +114,6 @@ export async function getTeamsFromParticpantId(
     )
     .all(participant_id)
     .map(dbToTeam);
-}
-
-export async function getTeamsForTournament(id: number): Promise<Team[]> {
-  const conn = await openDatabase();
-  const st = conn.prepare<number, DBTeam>(
-    "SELECT * FROM teams WHERE tournament_id = ?",
-  );
-  const teams = st.all(id);
-  return teams.map(dbToTeam);
 }
 
 export async function getTeamFromNameAndTournamentName(
@@ -174,8 +173,9 @@ export async function deleteEnrollment(
   team_id: number,
 ) {
   const conn = await openDatabase();
-  const st = conn.prepare(
-    "DELETE FROM enrollments WHERE participant_id = ? AND team_id = ?",
-  );
+  const st = conn.prepare(`
+    DELETE FROM enrollments
+    WHERE participant_id = ?
+     AND team_id = ?`);
   return st.run(participant_id, team_id);
 }

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS participants (
     discord_id          TEXT UNIQUE NOT NULL,
     is_staff            INTEGER NOT NULL DEFAULT 0 CHECK (is_staff IN (0, 1)),
     is_donator          INTEGER NOT NULL DEFAULT 0 CHECK (is_donator IN (0, 1)),
-    points              INTEGER
+    points              INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS tournaments (
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS matches (
     stage_id            INTEGER NOT NULL REFERENCES stages(id) ON DELETE CASCADE,
     round               INTEGER NOT NULL,
     bracket             TEXT NOT NULL DEFAULT 'main'
-                            CHECK (bracket IN ('main','winners','losers','grand_final','third_place')),
+                            CHECK (bracket IN ('main','winners','losers','grand_final','third_place'))
 
 );
 
@@ -90,18 +90,20 @@ CREATE TABLE IF NOT EXISTS match_slots (
     match_id    INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
     slot        INTEGER NOT NULL,
     team_id     INTEGER REFERENCES teams(id),
-    is_bye      INTEGER CHECK (is_bye IN (0, 1))
+    is_bye      INTEGER CHECK (is_bye IN (0, 1)),
     placement   INTEGER,
     score       REAL,
     PRIMARY KEY (match_id, slot),
+    UNIQUE (match_id, slot),
     UNIQUE (match_id, team_id)
 );
 
 CREATE TABLE IF NOT EXISTS match_advancements (
     from_match_id   INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
     placement       INTEGER NOT NULL,
-    to_match_id     INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
-    to_slot         INTEGER NOT NULL REFERENCES match_slots(slot) ON DELETE CASCADE,
+    to_match_id     INTEGER NOT NULL,
+    to_slot         INTEGER NOT NULL,
+    FOREIGN KEY (to_match_id, to_slot) REFERENCES match_slots(match_id, slot) ON DELETE CASCADE
     PRIMARY KEY (from_match_id, placement),
     UNIQUE (to_match_id, to_slot)
 );
@@ -117,7 +119,7 @@ CREATE TABLE IF NOT EXISTS bonus_points(
     id              INTEGER PRIMARY KEY,
     participant_id  INTEGER NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
     points          INTEGER NOT NULL,
-    justification   TEXT NOT NULL,
+    justification   TEXT NOT NULL
 );
 
 -- Views

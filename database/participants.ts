@@ -12,7 +12,10 @@ export type NewParticipant = {
   is_donator: boolean;
 };
 
-export type Participant = NewParticipant & { id: number; points: number };
+export type Participant = NewParticipant & {
+  id: number;
+  points: number;
+};
 
 export async function insertParticipantInDatabase(p: NewParticipant) {
   const conn = await openDatabase();
@@ -78,6 +81,19 @@ export async function getParticipantFromDiscordId(
     throwError({ type: "not_found", message: "DB participant not found." });
   }
   return dbToParticipant(participant);
+}
+
+export async function getParticipantsFromTournamentId(tournament_id: number) {
+  const conn = await openDatabase();
+  return conn
+    .prepare<number, DBParticipant>(
+      `SELECT p.*
+      FROM participants p
+      JOIN enrollments e ON e.participant_id = p.id
+      WHERE e.tournament_id = ?`,
+    )
+    .all(tournament_id)
+    .map(dbToParticipant);
 }
 
 export async function getParticipant(id: number): Promise<Participant> {

@@ -5,9 +5,20 @@ export interface DBParticipant {
   username: string;
   discord_username: string;
   discord_id: string;
-  is_staff: number;
-  is_donator: number;
+  is_staff: 0 | 1;
+  is_donator: 0 | 1;
   points: number;
+}
+
+export type TournamentState = "opened" | "started" | "finished";
+export interface DBTournament {
+  id: number;
+  name: string;
+  role_id: string;
+  team_size: number;
+  state: TournamentState;
+  starts_at: string | null;
+  ends_at: string | null;
 }
 
 export interface DBTeam {
@@ -16,40 +27,71 @@ export interface DBTeam {
   creator: number;
   tournament_id: number;
   rank: number | null;
-  confirmed: number;
+  confirmed: 0 | 1;
 }
 
 export interface DBEnrollment {
   participant_id: number;
   team_id: number;
+  tournament_id: number;
 }
 
-export interface DBTournament {
-  id: number;
-  name: string;
-  role_id: string;
-  team_size: number;
-  state: string;
-  format1: string;
-  format2: string | null;
-  current: number | null;
-  extra: string | null;
-}
-
-export interface DBMatch {
+export type StageType =
+  | "single_elim"
+  | "double_elim"
+  | "round_robin"
+  | "free_for_all"
+  | "speedrun"
+  | "manual";
+export interface DBStage {
   id: number;
   tournament_id: number;
-  tournament_stage: number;
-  teams: string | null;
-  score: string | null;
-  next_winner: number | null;
-  next_loser: number | null;
+  position: number;
+  name: string;
+  type: StageType;
+  settings: string;
 }
 
-export interface DBMatchRR {
-  id: number,
-  tournament_id: number,
-  tournament_stage: number,
+export interface DBStageAdvancement {
+  from_stage_id: number;
+  to_stage_id: number;
+  rank_from: number;
+  rank_to: number;
+}
+
+export interface DBStageRanking {
+  stage_id: number;
+  team_id: number;
+  rank: number;
+}
+
+export type BracketType =
+  | "main"
+  | "winners"
+  | "losers"
+  | "grand_final"
+  | "third_place";
+export interface DBMatch {
+  id: number;
+  stage_id: number;
+  round: number;
+  bracket: BracketType;
+}
+
+export interface DBMatchSlot {
+  match_id: number;
+  slot: number;
+  team_id: number;
+  is_bye: 0 | 1;
+  placement: number | null;
+  score: number | null;
+}
+
+export interface DBMatchAdvancement {
+  from_match_id: number;
+  placement: number;
+  to_match_id: number;
+  to_slot: number;
 }
 
 export interface DBRankingPoints {

@@ -1,6 +1,7 @@
 import {
   getParticipant,
   getParticipantFromDiscordId,
+  getParticipantsFromTournamentId,
   type Participant,
 } from "@/database/participants";
 import {
@@ -18,7 +19,6 @@ import {
 import {
   getTournament,
   getTournamentFromName,
-  getTournamentParticipants,
   getTournaments,
 } from "@/database/tournaments";
 import {
@@ -149,7 +149,7 @@ const CREATE_TEAM: DiscordCommand = {
 
     // Check que le créateur ne fait pas déjà partie du tournoi
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(creator.id)
     ) {
@@ -371,7 +371,7 @@ const INVITE: DiscordCommand = {
     }
 
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -581,7 +581,7 @@ const TEAM_INVITE: ComponentInteraction = {
     }
 
     if (
-      (await getTournamentParticipants(team.tournament_id))
+      (await getParticipantsFromTournamentId(team.tournament_id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -613,7 +613,11 @@ const TEAM_INVITE: ComponentInteraction = {
             });
 
     if (accepted) {
-      insertEnrollment({ participant_id: participant.id, team_id: team.id });
+      insertEnrollment({
+        participant_id: participant.id,
+        team_id: team.id,
+        tournament_id: tournament.id,
+      });
 
       (interaction.member!.roles as GuildMemberRoleManager).add(
         (await getTournament(team.tournament_id)).role_id,
