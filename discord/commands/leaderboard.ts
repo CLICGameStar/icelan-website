@@ -8,7 +8,7 @@ import type { DiscordCommand } from "../discord";
 export async function getRank(id: number): Promise<number> {
   return (await getParticipants())
     .filter((p) => !p.is_staff)
-    .sort((a, b) => a.points! - b.points!)
+    .sort((a, b) => a.points - b.points)
     .findIndex((p) => p.id == id);
 }
 
