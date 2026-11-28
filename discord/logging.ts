@@ -1,4 +1,4 @@
-import { getParticipant, type Participant } from "@/database/participants";
+import { getParticipant, type Participant } from "@/backend/database/participants";
 import type { TextChannel } from "discord.js";
 import { client } from "./discord";
 

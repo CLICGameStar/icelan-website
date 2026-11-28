@@ -1,7 +1,7 @@
 import {
   getParticipant,
   getParticipantFromDiscordId,
-} from "@/database/participants";
+} from "@/backend/database/participants";
 import {
   deleteBonusPoints,
   getAllBonusPoints,
@@ -11,7 +11,7 @@ import {
   insertBonusPoints,
   insertRankingPoints,
   RankingPoint,
-} from "@/database/points";
+} from "@/backend/database/points";
 import {
   ApplicationCommandOptionType,
   MessageFlags,

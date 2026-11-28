@@ -1,4 +1,4 @@
-import { rawSqlQuery } from "@/database/main";
+import { rawSqlQuery } from "@/backend/database/main";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType,

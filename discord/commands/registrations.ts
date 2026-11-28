@@ -1,9 +1,9 @@
-import { getParticipantFromDiscordId } from "@/database/participants";
-import { register, unregister } from "@/database/registrations";
+import { getParticipantFromDiscordId } from "@/backend/database/participants";
+import { register, unregister } from "@/backend/database/registrations";
 import {
   getTournamentFromName,
   getTournamentParticipants,
-} from "@/database/tournaments";
+} from "@/backend/database/tournaments";
 import {
   ApplicationCommandOptionType,
   MessageFlags,

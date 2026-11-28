@@ -1,7 +1,7 @@
 import {
   getParticipantFromDiscordId,
   getParticipants,
-} from "@/database/participants";
+} from "@/backend/database/participants";
 import { MessageFlags } from "discord.js";
 import type { DiscordCommand } from "../discord";
 

@@ -2,7 +2,7 @@ import {
   getParticipant,
   getParticipantFromDiscordId,
   type Participant,
-} from "@/database/participants";
+} from "@/backend/database/participants";
 import {
   createTeam,
   deleteEnrollment,
@@ -14,13 +14,13 @@ import {
   getTeams,
   insertEnrollment,
   type Team,
-} from "@/database/teams";
+} from "@/backend/database/teams";
 import {
   getTournament,
   getTournamentFromName,
   getTournamentParticipants,
   getTournaments,
-} from "@/database/tournaments";
+} from "@/backend/database/tournaments";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType,

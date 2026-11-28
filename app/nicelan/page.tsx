@@ -1,4 +1,4 @@
-import { getParticipants } from "@/database/participants";
+import { getParticipants } from "@/backend/database/participants";
 
 export default async function Nicelan() {
     const participants = await getParticipants();

@@ -1,9 +1,9 @@
-import { getParticipantFromDiscordId } from "@/database/participants";
-import { getTeamsFromParticpantId } from "@/database/teams";
+import { getParticipantFromDiscordId } from "@/backend/database/participants";
+import { getTeamsFromParticpantId } from "@/backend/database/teams";
 import {
   getTournaments,
   getTournamentsFromParticipantId,
-} from "@/database/tournaments";
+} from "@/backend/database/tournaments";
 import { MessageFlags } from "discord.js";
 import type { DiscordCommand } from "../discord";
 import { getRank } from "./leaderboard";

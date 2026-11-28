@@ -1,4 +1,4 @@
-import { openDatabase } from "@/database/main";
+import { openDatabase } from "@/backend/database/main";
 import {
   ApplicationCommandOptionType,
   Client,

@@ -7,7 +7,7 @@ import {
   toggleDonatorStatus,
   toggleStaffStatus,
   type Participant,
-} from "@/database/participants";
+} from "@/backend/database/participants";
 import { directus } from "@/directus";
 import type { IcelanParticipant } from "@/directus-config/types/aliases";
 import { readItems } from "@directus/sdk";

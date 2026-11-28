@@ -1,4 +1,4 @@
-import { getTeams, getTeamsFromTournamentId } from "@/database/teams";
+import { getTeams, getTeamsFromTournamentId } from "@/backend/database/teams";
 import {
   createTournament,
   deleteTournament,
@@ -8,7 +8,7 @@ import {
   getTournaments,
   type Stage,
   type TournamentState,
-} from "@/database/tournaments";
+} from "@/backend/database/tournaments";
 import {
   ApplicationCommandOptionType,
   MessageFlags,
