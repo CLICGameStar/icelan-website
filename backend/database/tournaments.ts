@@ -91,6 +91,7 @@ export async function getTournamentsFromParticipantId(
 }
 
 export async function createTournament(t: Competition): Promise<number> {
+  //TODO rename function
   const conn = await openDatabase();
   return conn
     .prepare(

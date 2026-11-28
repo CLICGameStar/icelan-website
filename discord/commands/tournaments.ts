@@ -6,8 +6,6 @@ import {
   getTournamentFromName,
   getTournamentParticipants,
   getTournaments,
-  type Stage,
-  type TournamentState,
 } from "@/backend/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -16,19 +14,20 @@ import {
 } from "discord.js";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
+import { Competition, CompetitionType, createCompetition } from "@/backend/tournaments";
 
 async function tournamentDataAsString(id: number): Promise<string> {
-  const tournament = await getTournament(id);
+  const comp = await getTournament(id);
   const teams = await getTeamsFromTournamentId(id);
   const participants = await getTournamentParticipants(id);
   return (
-    `## Data about <@&${tournament.role_id}>\n` +
-    `- \`id\`: ${tournament.id}\n` +
-    `- \`name\`: ${tournament.name}\n` +
-    `- \`team_size\`: ${tournament.team_size}\n` +
-    `- \`state\`: ${tournament.state}\n` +
-    `- \`stage1\`: ${tournament.stage1.type}\n` +
-    `- \`stage2\`: ${tournament.stage2?.type}\n` +
+    `## Data about <@&${comp.roleID}>\n` +
+    `- \`id\`: ${comp.id}\n` +
+    `- \`name\`: ${comp.name}\n` +
+    // TODO fix`- \`team_size\`: ${comp.}\n` +
+    `- \`state\`: ${comp.state}\n` +
+    // `- \`stage1\`: ${comp.stage1.type}\n` +
+    // `- \`stage2\`: ${comp.stage2?.type}\n` +
     `### Teams\n` +
     `Amount: \`${teams.length}\`\n` +
     teams.map((t) => `- **${t.name}**\n`).join("") +
@@ -52,7 +51,7 @@ const LIST_TOURNAMENTS: DiscordCommand = {
           .map(
             (t) =>
               `- \`${t.name}\`, ${teams.filter((team) => team.tournament_id === t.id).length} ` +
-              `${t.team_size > 1 ? "équipes inscrites" : "inscrits"}` +
+              // TODO `${t.team_size > 1 ? "équipes inscrites" : "inscrits"}` +
               `${t.state === "opened" ? " | Inscriptions ouvertes" : ""}\n`,
           )
           .join(""),
@@ -60,105 +59,62 @@ const LIST_TOURNAMENTS: DiscordCommand = {
   },
 };
 
-const CREATE_TOURNAMENT: DiscordCommand = {
-  name: "create_tournament",
-  description: "[ADMIN] Create a new tournament",
+const CREATE_COMPETITION: DiscordCommand = {
+  name: "create_competition",
+  description: "[ADMIN] Create a new competition",
   defaultMemberPermissions: PermissionFlagsBits.Administrator,
   options: [
     {
       name: "name",
-      description: "The tournament's name",
+      description: "The competition's name",
       type: ApplicationCommandOptionType.String,
       required: true,
     },
     {
-      name: "team_size",
-      description: "The tournament's team sizes",
-      type: ApplicationCommandOptionType.Number,
-      required: true,
-    },
-    {
       name: "format",
-      description: "The format of the tournament",
+      description: "The format of the competition",
       type: ApplicationCommandOptionType.String,
       required: true,
       choices: [
         {
           name: "Single Elimination Bracket",
-          value: "single_elimination_bracket",
+          value: "single_elim",
         },
         {
           name: "Double Elimination Bracket",
-          value: "double_elimination_bracket",
+          value: "double_elim",
         },
         {
           name: "Round Robin",
-          value: "round_robin",
+          value: "rr",
         },
         {
           name: "Round Robin pool and single elim. bracket finale",
-          value: "rr_pool_seb_finales",
+          value: "hybrid_rr_single_elim",
         },
       ],
     },
   ],
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const tournament_name = interaction.options.getString("name");
-    const team_size = interaction.options.getNumber("team_size");
-    const format = interaction.options.getString("format");
 
-    let stage1: Stage;
-    let stage2: Stage | null = null;
-    switch (format) {
-      case "rr_pool_seb_finales":
-        stage1 = {
-          type: "round_robin",
-          winnerCount: 0,
-        };
-        stage2 = { type: "single_elimination_bracket" };
-        break;
-      case "single_elimination_bracket":
-        stage1 = { type: "single_elimination_bracket" };
-        break;
-      case "double_elimination_bracket":
-        stage1 = { type: "double_elimination_bracket" };
-        break;
-      case "round_robin":
-        stage1 = {
-          type: "round_robin",
-          winnerCount: 0,
-        };
-        break;
-      default:
-        throwError({
-          type: "invalid_data",
-          source: "user",
-          message: "Invalid tournament format received: " + format,
-        });
-        break;
-    }
+    const name = interaction.options.getString("name") ?? "undefined";
+    const format = (interaction.options.getString("format") ?? "single_elim") as CompetitionType;
 
     let role_id =
       (await interaction.guild!.roles.fetch()).find(
-        (r) => r.name === tournament_name,
+        (r) => r.name === name,
       )?.id ?? null;
 
     if (!role_id) {
       role_id = (
         await interaction.guild!.roles.create({
-          name: tournament_name!,
+          name: name!,
         })
       ).id;
     }
 
-    const tournament_id = await createTournament({
-      name: tournament_name!,
-      role_id: role_id,
-      team_size: team_size!,
-      stage1: stage1,
-      stage2: stage2,
-    });
+    const tournament_id = await createCompetition(name, role_id, format);
 
     await interaction.editReply({
       content: await tournamentDataAsString(tournament_id),
@@ -297,7 +253,7 @@ const TOURNAMENT_INFO: DiscordCommand = {
 
 export const TOURNAMENT_COMMANDS = [
   LIST_TOURNAMENTS,
-  CREATE_TOURNAMENT,
+  CREATE_COMPETITION,
   TOURNAMENT_DATA,
   TOURNAMENT_INFO,
   DELETE_TOURNAMENT,
