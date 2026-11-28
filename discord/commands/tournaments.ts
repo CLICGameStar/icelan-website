@@ -1,13 +1,13 @@
+import type { StageType, TournamentState } from "@/database/model";
+import { getParticipantsFromTournamentId } from "@/database/participants";
 import { getTeams, getTeamsFromTournamentId } from "@/database/teams";
 import {
   createTournament,
   deleteTournament,
   getTournament,
   getTournamentFromName,
-  getTournamentParticipants,
   getTournaments,
-  type Stage,
-  type TournamentState,
+  insertStage,
 } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -20,15 +20,15 @@ import { throwError } from "../error";
 async function tournamentDataAsString(id: number): Promise<string> {
   const tournament = await getTournament(id);
   const teams = await getTeamsFromTournamentId(id);
-  const participants = await getTournamentParticipants(id);
+  const participants = await getParticipantsFromTournamentId(id);
   return (
     `## Data about <@&${tournament.role_id}>\n` +
     `- \`id\`: ${tournament.id}\n` +
     `- \`name\`: ${tournament.name}\n` +
     `- \`team_size\`: ${tournament.team_size}\n` +
     `- \`state\`: ${tournament.state}\n` +
-    `- \`stage1\`: ${tournament.stage1.type}\n` +
-    `- \`stage2\`: ${tournament.stage2?.type}\n` +
+    `- \`starts_at\`: ${tournament.starts_at}\n` +
+    `- \`ends_at\`: ${tournament.ends_at}\n` +
     `### Teams\n` +
     `Amount: \`${teams.length}\`\n` +
     teams.map((t) => `- **${t.name}**\n`).join("") +
@@ -84,20 +84,32 @@ const CREATE_TOURNAMENT: DiscordCommand = {
       required: true,
       choices: [
         {
-          name: "Single Elimination Bracket",
-          value: "single_elimination_bracket",
+          name: "Single Elimination",
+          value: "single_elimination",
         },
         {
-          name: "Double Elimination Bracket",
-          value: "double_elimination_bracket",
+          name: "Double Elimination",
+          value: "double_elimination",
         },
         {
           name: "Round Robin",
           value: "round_robin",
         },
         {
-          name: "Round Robin pool and single elim. bracket finale",
-          value: "rr_pool_seb_finales",
+          name: "Free For All",
+          value: "ffa",
+        },
+        {
+          name: "Speedrun",
+          value: "speedrun",
+        },
+        {
+          name: "Manuel",
+          value: "manual",
+        },
+        {
+          name: "RR Pool + Finale",
+          value: "pool_and_final",
         },
       ],
     },
@@ -107,37 +119,6 @@ const CREATE_TOURNAMENT: DiscordCommand = {
     const tournament_name = interaction.options.getString("name");
     const team_size = interaction.options.getNumber("team_size");
     const format = interaction.options.getString("format");
-
-    let stage1: Stage;
-    let stage2: Stage | null = null;
-    switch (format) {
-      case "rr_pool_seb_finales":
-        stage1 = {
-          type: "round_robin",
-          winnerCount: 0,
-        };
-        stage2 = { type: "single_elimination_bracket" };
-        break;
-      case "single_elimination_bracket":
-        stage1 = { type: "single_elimination_bracket" };
-        break;
-      case "double_elimination_bracket":
-        stage1 = { type: "double_elimination_bracket" };
-        break;
-      case "round_robin":
-        stage1 = {
-          type: "round_robin",
-          winnerCount: 0,
-        };
-        break;
-      default:
-        throwError({
-          type: "invalid_data",
-          source: "user",
-          message: "Invalid tournament format received: " + format,
-        });
-        break;
-    }
 
     let role_id =
       (await interaction.guild!.roles.fetch()).find(
@@ -156,9 +137,49 @@ const CREATE_TOURNAMENT: DiscordCommand = {
       name: tournament_name!,
       role_id: role_id,
       team_size: team_size!,
-      stage1: stage1,
-      stage2: stage2,
     });
+
+    if (format !== "pool_and_final") {
+      let stage_type: StageType;
+      switch (format) {
+        case "single_elimination":
+          stage_type = "single_elim";
+          break;
+        case "double_elimination":
+          stage_type = "double_elim";
+          break;
+        case "round_robin":
+          stage_type = "round_robin";
+          break;
+        case "ffa":
+          stage_type = "free_for_all";
+          break;
+        case "speedrun":
+          stage_type = "speedrun";
+          break;
+        case "manual":
+          stage_type = "manual";
+          break;
+        default:
+          throwError({
+            type: "invalid_data",
+            source: "user",
+            message: "Not a valid format.",
+          });
+      }
+
+      await insertStage({
+        tournament_id: tournament_id,
+        position: 0,
+        name: "Main Stage",
+        type: stage_type,
+      });
+    } else {
+      throwError({
+        type: "not_implemented",
+        message: "This format hasn't been implemented yet.",
+      });
+    }
 
     await interaction.editReply({
       content: await tournamentDataAsString(tournament_id),
@@ -252,7 +273,7 @@ const TOURNAMENT_INFO: DiscordCommand = {
       });
     }
     const teams = await getTeamsFromTournamentId(tournament.id);
-    const participants = await getTournamentParticipants(tournament.id);
+    const participants = await getParticipantsFromTournamentId(tournament.id);
 
     let statut;
     switch (tournament.state) {
