@@ -49,7 +49,7 @@ const RANK: DiscordCommand = {
         "## Ton classement\n" +
         participants
           .filter((p) => !p.is_staff)
-          .sort((a, b) => a.points! - b.points!)
+          .sort((a, b) => a.points - b.points)
           .slice(pos - 1, pos + 2)
           .map((p, i) => `${i + pos}. ${p.username} | <@${p.discord_id}>\n`)
           .join(""),
