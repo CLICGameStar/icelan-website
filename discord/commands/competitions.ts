@@ -1,22 +1,14 @@
-<<<<<<< HEAD
 import { getTeams, getTeamsFromTournamentId } from "@/backend/database/teams";
-=======
 import type { StageType, TournamentState } from "@/database/model";
 import { getParticipantsFromTournamentId } from "@/database/participants";
 import { getTeams, getTeamsFromTournamentId } from "@/database/teams";
->>>>>>> nicelan
 import {
   createTournament,
   deleteTournament,
   getCompetition,
   getTournamentFromName,
   getTournaments,
-<<<<<<< HEAD
 } from "@/backend/database/competitions";
-=======
-  insertStage,
-} from "@/database/tournaments";
->>>>>>> nicelan
 import {
   ApplicationCommandOptionType,
   MessageFlags,
@@ -31,7 +23,6 @@ async function tournamentDataAsString(id: number): Promise<string> {
   const teams = await getTeamsFromTournamentId(id);
   const participants = await getParticipantsFromTournamentId(id);
   return (
-<<<<<<< HEAD
     `## Data about <@&${comp.roleID}>\n` +
     `- \`id\`: ${comp.id}\n` +
     `- \`name\`: ${comp.name}\n` +
@@ -39,15 +30,6 @@ async function tournamentDataAsString(id: number): Promise<string> {
     `- \`state\`: ${comp.state}\n` +
     // `- \`stage1\`: ${comp.stage1.type}\n` +
     // `- \`stage2\`: ${comp.stage2?.type}\n` +
-=======
-    `## Data about <@&${tournament.role_id}>\n` +
-    `- \`id\`: ${tournament.id}\n` +
-    `- \`name\`: ${tournament.name}\n` +
-    `- \`team_size\`: ${tournament.team_size}\n` +
-    `- \`state\`: ${tournament.state}\n` +
-    `- \`starts_at\`: ${tournament.starts_at}\n` +
-    `- \`ends_at\`: ${tournament.ends_at}\n` +
->>>>>>> nicelan
     `### Teams\n` +
     `Amount: \`${teams.length}\`\n` +
     teams.map((t) => `- **${t.name}**\n`).join("") +
@@ -97,31 +79,18 @@ const CREATE_COMPETITION: DiscordCommand = {
       required: true,
       choices: [
         {
-<<<<<<< HEAD
           name: "Single Elimination Bracket",
           value: "single_elim",
         },
         {
           name: "Double Elimination Bracket",
           value: "double_elim",
-=======
-          name: "Single Elimination",
-          value: "single_elimination",
-        },
-        {
-          name: "Double Elimination",
-          value: "double_elimination",
->>>>>>> nicelan
         },
         {
           name: "Round Robin",
           value: "rr",
         },
         {
-<<<<<<< HEAD
-          name: "Round Robin pool and single elim. bracket finale",
-          value: "hybrid_rr_single_elim",
-=======
           name: "Free For All",
           value: "ffa",
         },
@@ -136,7 +105,6 @@ const CREATE_COMPETITION: DiscordCommand = {
         {
           name: "RR Pool + Finale",
           value: "pool_and_final",
->>>>>>> nicelan
         },
       ],
     },
@@ -144,12 +112,9 @@ const CREATE_COMPETITION: DiscordCommand = {
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-<<<<<<< HEAD
     const name = interaction.options.getString("name") ?? "undefined";
     const format = (interaction.options.getString("format") ?? "single_elim") as CompetitionType;
 
-=======
->>>>>>> nicelan
     let role_id =
       (await interaction.guild!.roles.fetch()).find(
         (r) => r.name === name,
@@ -163,15 +128,7 @@ const CREATE_COMPETITION: DiscordCommand = {
       ).id;
     }
 
-<<<<<<< HEAD
     const tournament_id = await createCompetition(name, role_id, format);
-=======
-    const tournament_id = await createTournament({
-      name: tournament_name!,
-      role_id: role_id,
-      team_size: team_size!,
-    });
->>>>>>> nicelan
 
     if (format !== "pool_and_final") {
       let stage_type: StageType;
