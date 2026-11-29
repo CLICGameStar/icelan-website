@@ -75,7 +75,7 @@ async function sendTeamInvite(participant: Participant, team: Team) {
   )) as TextChannel;
 
   await channel.send({
-    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${team.name}** pour le tournoi \`${(await getTournament(team.tournament_id)).name}\`  par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
+    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${team.name}** pour le tournoi \`${(await getTournament(team.tournament_id)).name}\` par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
     components: [row],
   });
 }

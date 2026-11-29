@@ -1,13 +1,22 @@
 import type { StageType, TournamentState } from "@/database/model";
 import { getParticipantsFromTournamentId } from "@/database/participants";
-import { getTeams, getTeamsFromTournamentId } from "@/database/teams";
 import {
-  createTournament,
+  confirmTeam,
+  getTeamMembers,
+  getTeams,
+  getTeamsFromTournamentId,
+} from "@/database/teams";
+import {
+  createMatch,
   deleteTournament,
+  getStage,
+  getStagesFromTournamentId,
   getTournament,
   getTournamentFromName,
   getTournaments,
   insertStage,
+  insertTournament,
+  setTournamentState,
 } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -16,6 +25,7 @@ import {
 } from "discord.js";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
+import { notifyTournament } from "../logging";
 
 async function tournamentDataAsString(id: number): Promise<string> {
   const tournament = await getTournament(id);
@@ -34,7 +44,65 @@ async function tournamentDataAsString(id: number): Promise<string> {
     teams.map((t) => `- **${t.name}**\n`).join("") +
     `### Participants\n` +
     `Amount: \`${participants.length}\`\n` +
-    participants.map((p) => `- <@${p.discord_id}>`).join("")
+    participants.map((p) => `- <@${p.discord_id}>\n`).join("")
+  );
+}
+
+type TournamentFormat =
+  | "single_elimination"
+  | "double_elimination"
+  | "round_robin"
+  | "ffa"
+  | "speedrun"
+  | "manual"
+  | "pool_and_final";
+async function generateTournament(id: number, format: TournamentFormat) {
+  let stage_type: StageType;
+  switch (format) {
+    case "manual":
+      stage_type = "manual";
+      break;
+    default:
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Not a valid format or not implemented yet.",
+      });
+  }
+
+  const stage_id = await insertStage({
+    tournament_id: id,
+    position: 0,
+    type: stage_type,
+    name: "Main Stage",
+  });
+
+  await generateStage(stage_id);
+}
+
+async function generateStage(stage_id: number) {
+  const stage = await getStage(stage_id);
+  switch (stage.type) {
+    case "manual":
+      break;
+    default:
+      throwError({
+        type: "not_implemented",
+        message: "Stage type not implemented yet",
+      });
+  }
+}
+
+async function generateSpeedrunStage(stage_id: number) {
+  const stage = await getStage(stage_id);
+
+  createMatch(
+    {
+      stage_id: stage.id,
+      round: 0,
+      bracket: "main",
+    },
+    0,
   );
 }
 
@@ -77,48 +145,17 @@ const CREATE_TOURNAMENT: DiscordCommand = {
       type: ApplicationCommandOptionType.Number,
       required: true,
     },
-    {
-      name: "format",
-      description: "The format of the tournament",
-      type: ApplicationCommandOptionType.String,
-      required: true,
-      choices: [
-        {
-          name: "Single Elimination",
-          value: "single_elimination",
-        },
-        {
-          name: "Double Elimination",
-          value: "double_elimination",
-        },
-        {
-          name: "Round Robin",
-          value: "round_robin",
-        },
-        {
-          name: "Free For All",
-          value: "ffa",
-        },
-        {
-          name: "Speedrun",
-          value: "speedrun",
-        },
-        {
-          name: "Manuel",
-          value: "manual",
-        },
-        {
-          name: "RR Pool + Finale",
-          value: "pool_and_final",
-        },
-      ],
-    },
   ],
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const tournament_name = interaction.options.getString("name");
-    const team_size = interaction.options.getNumber("team_size");
-    const format = interaction.options.getString("format");
+    const tournament_name = interaction.options
+      .getString("name")
+      ?.trim()
+      .toLowerCase();
+    let team_size = interaction.options.getNumber("team_size");
+    const format: TournamentFormat = interaction.options.getString(
+      "format",
+    ) as TournamentFormat;
 
     let role_id =
       (await interaction.guild!.roles.fetch()).find(
@@ -133,56 +170,114 @@ const CREATE_TOURNAMENT: DiscordCommand = {
       ).id;
     }
 
-    const tournament_id = await createTournament({
+    const tournament_id = await insertTournament({
       name: tournament_name!,
       role_id: role_id,
       team_size: team_size!,
     });
 
-    if (format !== "pool_and_final") {
-      let stage_type: StageType;
-      switch (format) {
-        case "single_elimination":
-          stage_type = "single_elim";
-          break;
-        case "double_elimination":
-          stage_type = "double_elim";
-          break;
-        case "round_robin":
-          stage_type = "round_robin";
-          break;
-        case "ffa":
-          stage_type = "free_for_all";
-          break;
-        case "speedrun":
-          stage_type = "speedrun";
-          break;
-        case "manual":
-          stage_type = "manual";
-          break;
-        default:
-          throwError({
-            type: "invalid_data",
-            source: "user",
-            message: "Not a valid format.",
-          });
-      }
+    await interaction.editReply({
+      content: await tournamentDataAsString(tournament_id),
+    });
+  },
+};
 
-      await insertStage({
-        tournament_id: tournament_id,
-        position: 0,
-        name: "Main Stage",
-        type: stage_type,
-      });
-    } else {
+const START_TOURNAMENT: DiscordCommand = {
+  name: "start_tournament",
+  description: "Débute un tournoi",
+  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  options: [
+    {
+      name: "tournoi",
+      description: "Le tournoi",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+    {
+      name: "format",
+      description: "The format of the tournament",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+      choices: [
+        {
+          name: "Single Elimination",
+          value: "single_elimination" as TournamentFormat,
+        },
+        {
+          name: "Double Elimination",
+          value: "double_elimination" as TournamentFormat,
+        },
+        {
+          name: "Round Robin",
+          value: "round_robin" as TournamentFormat,
+        },
+        {
+          name: "Free For All",
+          value: "ffa" as TournamentFormat,
+        },
+        {
+          name: "Speedrun",
+          value: "speedrun" as TournamentFormat,
+        },
+        {
+          name: "Manuel",
+          value: "manual" as TournamentFormat,
+        },
+        {
+          name: "RR Pool + Finale",
+          value: "pool_and_final" as TournamentFormat,
+        },
+      ],
+    },
+  ],
+  async handler(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const tournament = await getTournamentFromName(
+      interaction.options.getString("tournoi")!,
+    );
+    if (!tournament) {
       throwError({
-        type: "not_implemented",
-        message: "This format hasn't been implemented yet.",
+        type: "invalid_data",
+        source: "user",
+        message: "Le tournoi n'a pas été trouvé.",
       });
     }
 
+    if (tournament.state !== "opened") {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Le tournoi a déjà été lancé!",
+      });
+    }
+
+    const teams = await getTeamsFromTournamentId(tournament.id);
+    await Promise.all(
+      teams.map(async (t) =>
+        (await getTeamMembers(t.id)).length === tournament.team_size
+          ? null
+          : throwError({
+              type: "other",
+              message: `**${t.name}** n'a pas le bon nombre de participant·e·s.`,
+            }),
+      ),
+    );
+
+    await setTournamentState(tournament.id, "started");
+
+    await generateTournament(
+      tournament.id,
+      interaction.options.getString("format")! as TournamentFormat,
+    );
+
+    const stages = await getStagesFromTournamentId(tournament.id);
+
+    (await getTeamsFromTournamentId(tournament.id)).forEach((t) =>
+      confirmTeam(t.id),
+    );
+    notifyTournament(tournament.id, "Le tournoi à commencé!");
     await interaction.editReply({
-      content: await tournamentDataAsString(tournament_id),
+      content: `Le tournoi ${tournament.name} a été généré et à ${stages.length} stages de type : ${stages.map((s) => `\`${s.type}\``).join(", ")}`,
     });
   },
 };
@@ -322,4 +417,5 @@ export const TOURNAMENT_COMMANDS = [
   TOURNAMENT_DATA,
   TOURNAMENT_INFO,
   DELETE_TOURNAMENT,
+  START_TOURNAMENT,
 ];

@@ -43,12 +43,14 @@ export type StageType =
   | "free_for_all"
   | "speedrun"
   | "manual";
+export type StageState = "pending" | "running" | "finished";
 export interface DBStage {
   id: number;
   tournament_id: number;
   position: number;
   name: string;
   type: StageType;
+  state: StageState;
   settings: string;
 }
 
@@ -81,7 +83,7 @@ export interface DBMatch {
 export interface DBMatchSlot {
   match_id: number;
   slot: number;
-  team_id: number;
+  team_id: number | null;
   is_bye: 0 | 1;
   placement: number | null;
   score: number | null;

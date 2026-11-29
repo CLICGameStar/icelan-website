@@ -123,21 +123,6 @@ CREATE TABLE IF NOT EXISTS bonus_points(
 );
 
 -- Views
-CREATE VIEW IF NOT EXISTS match_status AS
-SELECT m.id AS match_id,
-    CASE
-        WHEN NOT EXISTS (
-            SELECT 1 FROM match_slots s
-            WHERE s.match_id = m.id AND s.placement IS NULL
-            ) THEN 'finished'
-        WHEN NOT EXISTS (
-            SELECT 1 FROM match_slots s
-            WHERE s.match_id = m.id AND s.team_id IS NULL
-            )   THEN 'ready'
-        ELSE 'pending'
-    END AS state
-FROM matches m;
-
 CREATE VIEW IF NOT EXISTS participant_points AS
 SELECT p.id AS participant_id,
     COALESCE((SELECT SUM(rp.points)

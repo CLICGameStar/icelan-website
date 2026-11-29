@@ -179,3 +179,13 @@ export async function deleteEnrollment(
      AND team_id = ?`);
   return st.run(participant_id, team_id);
 }
+
+export async function confirmTeam(id: number) {
+  (await openDatabase())
+    .prepare(
+      `UPDATE teams
+    SET confirmed = 1
+    WHERE id = ?`,
+    )
+    .run(id);
+}
