@@ -22,7 +22,7 @@ import { PARTICIPANTS_COMMANDS } from "./commands/participants";
 import { POINTS_COMMANDS } from "./commands/points";
 import { REGISTRATIONS_COMMANDS } from "./commands/registrations";
 import { TEAM_BUTTON_INTERACTIONS, TEAMS_COMMANDS } from "./commands/teams";
-import { TOURNAMENT_COMMANDS } from "./commands/tournaments";
+import { TOURNAMENT_COMMANDS } from "./commands/competitions";
 import { USER_UTIL_COMMANDS } from "./commands/user_utils";
 import type { BotError } from "./error";
 import { logToDiscord } from "./logging";

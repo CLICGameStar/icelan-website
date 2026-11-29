@@ -1,6 +1,6 @@
 import { throwError } from "@/discord/error";
 import { Team } from "./database/teams";
-import { createTournament, getTournamentParticipants } from "./database/tournaments";
+import { createTournament } from "./database/competitions";
 
 /**
  * Competition hierarchy:
@@ -22,33 +22,32 @@ import { createTournament, getTournamentParticipants } from "./database/tourname
  * Match: id, opponents, scores, nextMatches
  */
 
-export type TournamentState = "opened" | "started" | "finished";
-export type Stage = Speedrun | Tournament | Manual
+export type CompetitionState = "opened" | "started" | "finished";
 export type CompetitionType = "roundrobin" | "single_elim" | "double_elim" | "manual" | "hybrid_rr_single" | "speedrun"
 
 export class Competition {
     id: number;
     name: string;
     roleID: string;
-    state: TournamentState = "opened";
+    state: CompetitionState = "opened";
     teams: Team[];
-    stage: Stage[];
+    stages: Stage[];
     currentStage: number;
     ranking: number[];
 
     constructor(
+        id: number,
         name: string,
         roleID: string,
-        stage: Stage[],
-        id: number,
-        state: TournamentState,
+        stages: Stage[],
+        state: CompetitionState,
         teams: Team[],
         currentStage: number,
         ranking: number[]
     ) {
         this.name = name;
         this.roleID = roleID;
-        this.stage = stage;
+        this.stages = stages;
         this.id = id;
         this.state = state;
         this.teams = teams;
@@ -56,57 +55,88 @@ export class Competition {
         this.ranking = ranking;
     }
 
-    static init(name: string, roleID: string, stage: Stage[]): Competition {
-        return new this(name, roleID, stage, -1, "opened", [], 0, []);
+    static init(name: string, roleID: string, stages: Stage[]): Competition {
+        return new this(-1, name, roleID, stages, "opened", [], 0, []);
     }
 
     async startCompetition() {
         if (this.id == -1) throwError({type: "invalid_data", source: "database", message: "Invalid competition ID"});
 
-        const teams = await getTournamentParticipants(this.id);
+        //TODO const teams = 
     }
 }
 
-export interface Tournament {
-    team_size: number;
+export interface Stage {
+    id?: number;
     teams: Team[];
-    match_size: number;
+    ranking: number[];
+}
+
+export interface Tournament extends Stage {
+    team_size: number;
+    match_size?: number;
     rounds?: number;
     matches: Match[];
 
     generateMatches(): void;
 }
 
-class RoundRobin implements Tournament {
+export class RoundRobin implements Tournament {
+    id?: number;
     team_size: number = 1;
-    teams: Team[] = [];
-    match_size: number = 2;
+    teams: Team[];
+    match_size?: number;
     rounds?: number;
     matches: Match[] = [];
+    ranking: number[];
 
-    ranking: number[] = [];
+    constructor(
+        team_size: number,
+        id?: number,
+        rounds?: number,
+        match_size?: number,
+        matches?: Match[],
+        teams?: Team[],
+        ranking?: number[]
+    ) {
+        this.id = id;
+        this.team_size = team_size;
+        this.teams = teams ?? [];
+        this.match_size = match_size;
+        this.rounds = rounds;
+        this.matches = matches ?? [];
+        this.ranking = ranking ?? [];
+    }
+
+    static initWithoutID(team_size?: number): RoundRobin {
+        return new this(team_size ?? 1);
+    }
 
     generateMatches() {throwError({type: "not_implemented"})}
 }
 
-class SingleElim implements Tournament {
+export class SingleElim implements Tournament {
+    id?: number;
     team_size: number;
-    teams: Team[] = [];
-    match_size: number;
+    teams: Team[];
+    match_size?: number;
     rounds: number;
     matches: Match[];
+    ranking: number[];
 
     constructor() {throwError({type: "not_implemented"})}
 
     generateMatches() {throwError({type: "not_implemented"})}
 }
 
-class DoubleElim implements Tournament {
+export class DoubleElim implements Tournament {
+    id?: number;
     team_size: number;
-    teams: Team[] = [];
-    match_size: number;
+    teams: Team[];
+    match_size?: number;
     rounds: number;
     matches: Match[];
+    ranking: number[];
 
     constructor() {throwError({type: "not_implemented"})}
 
@@ -124,12 +154,18 @@ type MatchOpponent = {
     nextMatchID: number;
 }
 
-class Manual {
+export class Manual implements Stage {
+    id?: number;
+    teams: Team[];
+    ranking: number[];
 
     constructor() {throwError({type: "not_implemented"})}
 }
 
-class Speedrun {
+export class Speedrun implements Stage {
+    id?: number;
+    teams: Team[];
+    ranking: number[];
 
     constructor() {throwError({type: "not_implemented"})}
 }
@@ -144,10 +180,10 @@ export async function createCompetition(name: string, roleID: string, type: Comp
             stages = [new DoubleElim()];
             break;
         case "roundrobin":
-            stages = [new RoundRobin()];
+            stages = [RoundRobin.initWithoutID()];
             break;
         case "hybrid_rr_single":
-            stages = [new RoundRobin(), new SingleElim()];
+            stages = [RoundRobin.initWithoutID(), new SingleElim()];
             break;
         case "speedrun":
             stages = [new Speedrun()];

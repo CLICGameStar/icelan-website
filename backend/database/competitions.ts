@@ -1,17 +1,151 @@
 import { throwError } from "@/discord/error";
 import { openDatabase } from "./main";
 import {
-  DBMatch,
   DBTeam,
-  DBTournament,
-  type DBEnrollment,
-  type DBParticipant,
+  DBCompetition,
+  type BracketType,
+  type DBStage,
+  type StageType,
 } from "./model";
 import { dbToParticipant, type Participant } from "./participants";
-import type { Team } from "./teams";
+import { Team } from "./teams";
+import { Competition, DoubleElim, Manual, RoundRobin, SingleElim, Speedrun, Stage } from "../competitions";
 
-export type TournamentState = "opened" | "started" | "finished";
+async function getTeamsInStage(competitionID: number, stageID?: number): Promise<Team[]> {
+  let teams = 
 
+  return (await openDatabase()).prepare<number, DBTeam>(
+    "SELECT * FROM teams WHERE competition_id = ?"
+  ).all(competitionID).map(t => {
+    return {
+      name: t.name,
+      creator: t.creator,
+      tournament_id: t.tournament_id,
+      id: t.id,
+      rank: t.rank,
+      confirmed: t.confirmed == 0 ? false : true
+    }; 
+  });
+}
+
+/**
+ * @param competitionID 
+ * @returns Stages of a competition in order (first stage is first, ...)
+ */
+async function getStages(competition: Competition): Promise<Stage[]> {
+  return (await openDatabase()).prepare<number, DBStage>(
+    "SELECT * FROM stages WHERE competition_id = ?"
+  ).all(competition.id).sort((s1, s2) => s1.position - s2.position).map(async dbStage => {
+    const teams = await getTeamsInStage(competition.id);
+    const matches = ;
+    const ranking = ;
+    
+    switch (dbStage.type) {
+      case "double_elim":
+        return new DoubleElim();
+      case "round_robin":
+        return new RoundRobin(
+          dbStage.team_size, 
+          dbStage.id,
+          JSON.parse(dbStage.settings).rounds,
+          JSON.parse(dbStage.settings).match_size,
+          matches,
+          teams,
+          ranking
+        );
+      case "manual":
+        return new Manual();
+      case "speedrun":
+        return new Speedrun();
+      default:
+        return new SingleElim();
+    }
+  });
+}
+
+export async function getCompetition(id: number): Promise<Competition> {
+  const conn = await openDatabase();
+
+  const dbCompetition = conn
+    .prepare<number, DBCompetition>("SELECT * FROM competitions WHERE id = ?")
+    .get(id);
+
+  if (!dbCompetition) {
+    throwError({ type: "not_found", message: "DB Tournament not found." });
+  }
+
+  
+
+  return new Competition(
+    dbCompetition.id,
+    dbCompetition.name,
+    dbCompetition.role_id,
+
+  );
+}
+
+export async function getCompetitions(): Promise<Competition[]> {
+  const conn = await openDatabase();
+
+  const dbcompetitions = conn
+    .prepare<[], DBCompetition>("SELECT * FROM competitions")
+    .all();
+
+  return dbcompetitions;
+}
+
+export async function getTournamentFromName(
+  tournamentName: string,
+): Promise<Tournament | null> {
+  const conn = await openDatabase();
+
+  const dbTournament = conn
+    .prepare<string, DBCompetition>("SELECT * FROM competitions WHERE name = ?")
+    .get(tournamentName.toLowerCase().trim());
+
+  return dbTournament ?? null;
+}
+
+export async function getCompetitionsFromParticipantId(
+  participant_id: number,
+): Promise<Tournament[]> {
+  const conn = await openDatabase();
+  return conn
+    .prepare<number, DBCompetition>(
+      `
+      SELECT tr.*
+      FROM competitions tr
+      JOIN enrollments e ON e.tournament_id = tr.id
+      WHERE e.participant_id = ?
+      `,
+    )
+    .all(participant_id);
+}
+
+export async function createTournament(t: NewTournament): Promise<number> {
+  const conn = await openDatabase();
+  return conn
+    .prepare(
+      "INSERT INTO competitions(name, role_id, team_size, state, starts_at, ends_at) VALUES(?, ?, ?, 'opened', ?, ?)",
+    )
+    .run(t.name, t.role_id, t.team_size, t.starts_at, t.ends_at)
+    .lastInsertRowid as number;
+}
+
+export async function insertStage(s: NewStage) {
+  throwError({
+    type: "not_implemented",
+    message: "insertStage() not implemented",
+  });
+}
+
+export async function deleteTournament(id: number): Promise<number> {
+  const conn = await openDatabase();
+  return conn.prepare("DELETE FROM competitions WHERE id = ?").run(id)
+    .lastInsertRowid as number;
+}
+
+/*
 // T: set to true when this is a newly populated tournament (matches don't exist in DB yet, so no id)
 export type PopulatedTournament = {
   id: number;
@@ -23,19 +157,6 @@ export type PopulatedTournament = {
   stage2: PopulatedStage | null;
   current: PopulatedStage | null;
 };
-
-export type NewTournament = {
-  name: string;
-  team_size: number;
-  role_id: string;
-  stage1: Stage;
-  stage2: Stage | null;
-};
-
-export type Tournament = {
-  id: number;
-  state: TournamentState;
-} & NewTournament;
 
 export type SingleEliminationBracket = {
   type: "single_elimination_bracket";
@@ -69,16 +190,6 @@ export type Stage =
   | SingleEliminationBracket
   | DoubleEliminationBracket
   | RoundRobin;
-
-export type Match = {
-  id: number;
-  tournamentId: number;
-  teams: Team[] | null;
-  scores: number[] | null;
-  next_winner: Match | null;
-  next_loser: Match | null;
-  previous: Match[] | null;
-};
 
 function dbToPopulatedTournament(
   dbTournament: DBTournament,
@@ -216,18 +327,6 @@ function mapStage(format: StageType, extra: string | null): Stage {
     : { type: format };
 }
 
-function dbToTournament(t: DBTournament): Tournament {
-  return {
-    id: t.id,
-    name: t.name,
-    role_id: t.role_id,
-    team_size: t.team_size,
-    state: t.state as TournamentState,
-    stage1: mapStage(t.format1 as StageType, t.extra),
-    stage2: t.format2 ? mapStage(t.format2 as StageType, t.extra) : null,
-  };
-}
-
 export async function getPopulatedTournament(
   id: number,
 ): Promise<PopulatedTournament | null> {
@@ -237,7 +336,13 @@ export async function getPopulatedTournament(
     .prepare<number, DBTeam>("SELECT * FROM teams WHERE tournament_id = ?")
     .all(id);
   const dbMatches = conn
-    .prepare<number, DBMatch>("SELECT * FROM matches WHERE tournament_id = ?")
+    .prepare<number, DBMatch>(
+      `
+      SELECT m.*
+      FROM matches m
+      JOIN stages s ON s.id = m.stage_id
+      WHERE s.tournament_id = ?`,
+    )
     .all(id);
   const dbTournament = conn
     .prepare<number, DBTournament>("SELECT * FROM tournaments WHERE id = ?")
@@ -263,107 +368,15 @@ export async function getPopulatedTournamentFromName(
     .prepare<number, DBTeam>("SELECT * FROM teams WHERE tournament_id = ?")
     .all(dbTournament.id);
   const dbMatches = conn
-    .prepare<number, DBMatch>("SELECT * FROM matches WHERE tournament_id = ?")
+    .prepare<number, DBMatch>(
+      `
+      SELECT m.*
+      FROM matches m
+      JOIN stages s ON s.id = m.stage_id
+      WHERE s.tournament_id = ?`,
+    )
     .all(dbTournament.id);
 
   return dbToPopulatedTournament(dbTournament, dbTeams, dbMatches);
 }
-
-export async function getTournament(id: number): Promise<Tournament> {
-  const conn = await openDatabase();
-
-  const dbTournament = conn
-    .prepare<number, DBTournament>("SELECT * FROM tournaments WHERE id = ?")
-    .get(id);
-
-  if (!dbTournament) {
-    throwError({ type: "not_found", message: "DB Tournament not found." });
-  }
-
-  return dbToTournament(dbTournament);
-}
-
-export async function getTournaments(): Promise<Tournament[]> {
-  const conn = await openDatabase();
-
-  const dbTournaments = conn
-    .prepare<[], DBTournament>("SELECT * FROM tournaments")
-    .all();
-
-  return dbTournaments.map(dbToTournament);
-}
-
-export async function getTournamentFromName(
-  tournamentName: string,
-): Promise<Tournament | null> {
-  const conn = await openDatabase();
-
-  const dbTournament = conn
-    .prepare<string, DBTournament>("SELECT * FROM tournaments WHERE name = ?")
-    .get(tournamentName.toLowerCase().trim());
-
-  return dbTournament ? dbToTournament(dbTournament) : null;
-}
-
-export async function getTournamentParticipants(
-  id: number,
-): Promise<Participant[]> {
-  const conn = await openDatabase();
-  const dbTeams = conn
-    .prepare<number, DBTeam>("SELECT * FROM teams WHERE tournament_id = ?")
-    .all(id);
-
-  const st_e = conn.prepare<number, DBEnrollment>(
-    "SELECT * FROM enrollments WHERE team_id = ?",
-  );
-  const st_p = conn.prepare<number, DBParticipant>(
-    "SELECT * FROM participants WHERE id = ?",
-  );
-
-  let dbParticipants: DBParticipant[] = [];
-  dbTeams.forEach((t) =>
-    st_e
-      .all(t.id)
-      .forEach((e) => dbParticipants.push(st_p.get(e.participant_id)!)),
-  );
-
-  return dbParticipants.map(dbToParticipant);
-}
-
-export async function getTournamentsFromParticipantId(
-  participant_id: number,
-): Promise<Tournament[]> {
-  const conn = await openDatabase();
-  return conn
-    .prepare<number, DBTournament>(
-      `SELECT tr.*
-    FROM tournaments tr
-    JOIN teams t ON t.tournament_id = tr.id
-    JOIN enrollments e ON e.team_id = t.id
-    WHERE e.participant_id = ?`,
-    )
-    .all(participant_id)
-    .map(dbToTournament);
-}
-
-export async function createTournament(t: NewTournament): Promise<number> {
-  const conn = await openDatabase();
-  return conn
-    .prepare(
-      "INSERT INTO tournaments(name, role_id, team_size, state, format1, format2) VALUES(?, ?, ?, ?, ?, ?)",
-    )
-    .run(
-      t.name,
-      t.role_id,
-      t.team_size,
-      "opened" as TournamentState,
-      t.stage1.type,
-      t.stage2?.type,
-    ).lastInsertRowid as number;
-}
-
-export async function deleteTournament(id: number): Promise<number> {
-  const conn = await openDatabase();
-  return conn.prepare("DELETE FROM tournaments WHERE id = ?").run(id)
-    .lastInsertRowid as number;
-}
+*/

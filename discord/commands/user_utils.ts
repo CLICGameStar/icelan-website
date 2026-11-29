@@ -3,7 +3,7 @@ import { getTeamsFromParticpantId } from "@/backend/database/teams";
 import {
   getTournaments,
   getTournamentsFromParticipantId,
-} from "@/backend/database/tournaments";
+} from "@/backend/database/competitions";
 import { MessageFlags } from "discord.js";
 import type { DiscordCommand } from "../discord";
 import { getRank } from "./leaderboard";

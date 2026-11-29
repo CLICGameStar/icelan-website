@@ -1,6 +1,7 @@
 import {
   getParticipant,
   getParticipantFromDiscordId,
+  getParticipantsFromTournamentId,
   type Participant,
 } from "@/backend/database/participants";
 import {
@@ -16,11 +17,10 @@ import {
   type Team,
 } from "@/backend/database/teams";
 import {
-  getTournament,
+  getCompetition,
   getTournamentFromName,
-  getTournamentParticipants,
   getTournaments,
-} from "@/backend/database/tournaments";
+} from "@/backend/database/competitions";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType,
@@ -43,7 +43,7 @@ import { getGuildMember } from "./participants";
 
 async function teamDataAsString(id: number): Promise<string> {
   const team = await getTeam(id);
-  const tournament = await getTournament(team.tournament_id);
+  const tournament = await getCompetition(team.tournament_id);
   return (
     `## Données sur ${team.name}\n` +
     `- \`tournoi\`: ${tournament.name}\n` +
@@ -75,7 +75,7 @@ async function sendTeamInvite(participant: Participant, team: Team) {
   )) as TextChannel;
 
   await channel.send({
-    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${team.name}** pour le tournoi \`${(await getTournament(team.tournament_id)).name}\`  par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
+    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${team.name}** pour le tournoi \`${(await getCompetition(team.tournament_id)).name}\`  par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
     components: [row],
   });
 }
@@ -83,7 +83,7 @@ async function sendTeamInvite(participant: Participant, team: Team) {
 async function _deleteTeam(id: number, guild: Guild) {
   const team = await getTeam(id);
   const members = await getTeamMembers(team.id);
-  const tournament = await getTournament(team.tournament_id);
+  const tournament = await getCompetition(team.tournament_id);
 
   members.forEach(async (m) =>
     (
@@ -94,7 +94,7 @@ async function _deleteTeam(id: number, guild: Guild) {
 
   (notify(
     members.map((m) => m.id),
-    `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée.`,
+    `L'équipe **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\` a été supprimée.`,
   ),
     await deleteTeam(team.id));
 }
@@ -149,7 +149,7 @@ const CREATE_TEAM: DiscordCommand = {
 
     // Check que le créateur ne fait pas déjà partie du tournoi
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(creator.id)
     ) {
@@ -236,7 +236,7 @@ const DELETE_TEAM: DiscordCommand = {
     );
 
     await interaction.editReply({
-      content: `Souhaites-tu vraiment supprimer l'équipe **${team.name}** inscrite au tournoi ${(await getTournament(team.tournament_id))?.name}?\nCela va te désincrire du tournoi ainsi que toute ton équipe.`,
+      content: `Souhaites-tu vraiment supprimer l'équipe **${team.name}** inscrite au tournoi ${(await getCompetition(team.tournament_id))?.name}?\nCela va te désincrire du tournoi ainsi que toute ton équipe.`,
       components: [row],
     });
   },
@@ -351,7 +351,7 @@ const INVITE: DiscordCommand = {
       });
     }
 
-    const tournament = await getTournament(team.tournament_id);
+    const tournament = await getCompetition(team.tournament_id);
     if ((await getTeamMembers(team.id)).length >= tournament.team_size) {
       throwError({
         type: "other",
@@ -371,7 +371,7 @@ const INVITE: DiscordCommand = {
     }
 
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -471,7 +471,7 @@ const KICK: DiscordCommand = {
       (await (
         await getGuildMember(interaction.guild!, participant.discord_username)
       ).roles) as GuildMemberRoleManager
-    ).remove((await getTournament(team.tournament_id)).role_id);
+    ).remove((await getCompetition(team.tournament_id)).role_id);
 
     await interaction.editReply({
       content: `<@${participant.discord_id}> a été kické de l'équipe **${team.name}**.`,
@@ -550,7 +550,7 @@ const LEAVE: DiscordCommand = {
     }
 
     (interaction.member!.roles as GuildMemberRoleManager).remove(
-      (await getTournament(team.tournament_id)).role_id,
+      (await getCompetition(team.tournament_id)).role_id,
     );
 
     await interaction.editReply({ content: "Tu as quitté l'équipe." });
@@ -581,7 +581,7 @@ const TEAM_INVITE: ComponentInteraction = {
     }
 
     if (
-      (await getTournamentParticipants(team.tournament_id))
+      (await getParticipantsFromTournamentId(team.tournament_id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -593,7 +593,7 @@ const TEAM_INVITE: ComponentInteraction = {
       });
     }
 
-    const tournament = await getTournament(team.tournament_id);
+    const tournament = await getCompetition(team.tournament_id);
     if ((await getTeamMembers(team.id)).length >= tournament.team_size) {
       throwError({
         type: "other",
@@ -613,25 +613,29 @@ const TEAM_INVITE: ComponentInteraction = {
             });
 
     if (accepted) {
-      insertEnrollment({ participant_id: participant.id, team_id: team.id });
+      insertEnrollment({
+        participant_id: participant.id,
+        team_id: team.id,
+        tournament_id: tournament.id,
+      });
 
       (interaction.member!.roles as GuildMemberRoleManager).add(
-        (await getTournament(team.tournament_id)).role_id,
+        (await getCompetition(team.tournament_id)).role_id,
       );
       await interaction.editReply({
-        content: `Tu as rejoint l'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        content: `Tu as rejoint l'équipe **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\`.`,
       });
       await notify(
         [team.creator],
-        `<@${participant.discord_id}> a rejoint **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        `<@${participant.discord_id}> a rejoint **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\`.`,
       );
     } else {
       await interaction.editReply({
-        content: `Tu as refusé l'invitation à rejoindre **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        content: `Tu as refusé l'invitation à rejoindre **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\`.`,
       });
       await notify(
         [team.creator],
-        `<@${participant.discord_id}> a refusé l'invitation à rejoindre **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        `<@${participant.discord_id}> a refusé l'invitation à rejoindre **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\`.`,
       );
     }
     await interaction.message.delete();
@@ -677,7 +681,7 @@ const TEAM_DELETE: ComponentInteraction = {
     if (supprimer) {
       await _deleteTeam(team.id, interaction.guild!);
       await interaction.update({
-        content: `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée`,
+        content: `L'équipe **${team.name}** pour \`${(await getCompetition(team.tournament_id)).name}\` a été supprimée`,
         components: [],
       });
     } else {

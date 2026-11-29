@@ -1,9 +1,18 @@
+<<<<<<< HEAD
 import { getParticipantFromDiscordId } from "@/backend/database/participants";
 import { register, unregister } from "@/backend/database/registrations";
 import {
   getTournamentFromName,
   getTournamentParticipants,
-} from "@/backend/database/tournaments";
+} from "@/backend/database/competitions";
+=======
+import {
+  getParticipantFromDiscordId,
+  getParticipantsFromTournamentId,
+} from "@/database/participants";
+import { register, unregister } from "@/database/registrations";
+import { getTournamentFromName } from "@/database/tournaments";
+>>>>>>> nicelan
 import {
   ApplicationCommandOptionType,
   MessageFlags,
@@ -46,7 +55,7 @@ const REGISTER: DiscordCommand = {
     }
 
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.discord_id)
         .includes(interaction.user.id)
     ) {
@@ -67,7 +76,7 @@ const REGISTER: DiscordCommand = {
 
     // Check
     if (
-      !(await getTournamentParticipants(tournament.id))
+      !(await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -114,7 +123,7 @@ const UNREGISTER: DiscordCommand = {
     }
 
     if (
-      !(await getTournamentParticipants(tournament.id))
+      !(await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
@@ -128,7 +137,7 @@ const UNREGISTER: DiscordCommand = {
     await unregister(participant.id, tournament.id);
 
     if (
-      (await getTournamentParticipants(tournament.id))
+      (await getParticipantsFromTournamentId(tournament.id))
         .map((p) => p.id)
         .includes(participant.id)
     ) {
