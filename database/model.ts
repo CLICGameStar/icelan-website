@@ -106,3 +106,10 @@ export interface DBBonusPoints {
   points: number;
   justification: string;
 }
+
+export interface DBBingoEntry {
+  mapping: number;
+  index: number;
+  name: string;
+  points: number;
+}

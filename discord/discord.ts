@@ -26,6 +26,9 @@ import { TOURNAMENT_COMMANDS } from "./commands/tournaments";
 import { USER_UTIL_COMMANDS } from "./commands/user_utils";
 import type { BotError } from "./error";
 import { logToDiscord } from "./logging";
+import { BINGO_COMMANDS } from "./commands/bingo";
+import { insertParticipantInDatabase } from "@/database/participants";
+import { createParticipantsBingos } from "@/database/bingo";
 
 export const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
@@ -56,6 +59,19 @@ export async function startDiscordBot() {
   // START POINTS TEST, uncomment to test points functions
 
   // await testRankingPoints();
+  // (await openDatabase()).prepare("delete from participants").run();
+  // for (let i = 0; i < 10; i++) {
+  //   await insertParticipantInDatabase({
+  //     family_name: `familiy_${i}`,
+  //     first_name: `name_${i}`,
+  //     username: `test_${i}`,
+  //     discord_username: `test_${i}`,
+  //     discord_id: `${i}`,
+  //     is_staff: false,
+  //     is_donator: false
+  //   });
+  // }
+  // await createParticipantsBingos();
 
   // END POINTS TEST
 
@@ -98,6 +114,7 @@ export async function startDiscordBot() {
     ...TOURNAMENT_COMMANDS,
     ...ADMIN_UTIL_COMMANDS,
     ...REGISTRATIONS_COMMANDS,
+    ...BINGO_COMMANDS,
   ];
   const command_map: { [key: string]: DiscordCommand } = commands.reduce(
     (acc, v) => ({ [v.name]: v, ...acc }),

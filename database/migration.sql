@@ -155,6 +155,21 @@ SELECT p.id AS participant_id,
             WHERE b.participant_id = p.id), 0) AS points
 FROM participants p;
 
+CREATE TABLE IF NOT EXISTS bingo (
+    mapping INTEGER NOT NULL,
+    "index" INTEGER PRIMARY KEY,
+    "name" TEXT,
+    points INTEGER,
+    UNIQUE ("index"),
+    UNIQUE (mapping),
+    UNIQUE ("name")
+);
+
+CREATE TABLE IF NOT EXISTS bingo_line_points (
+    id INTEGER PRIMARY KEY,
+    points INTEGER NOT NULL
+);
+
 ----------------------------------------
 
 CREATE TABLE IF NOT EXISTS team_matches (
