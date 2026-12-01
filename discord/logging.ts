@@ -1,4 +1,5 @@
 import { getParticipant, type Participant } from "@/database/participants";
+import { getTeamMembers } from "@/database/teams";
 import { getTournament } from "@/database/tournaments";
 import type { TextChannel } from "discord.js";
 import { client } from "./discord";
@@ -30,4 +31,18 @@ export async function notifyTournament(tournament_id: number, message: string) {
   )) as TextChannel;
   const tournament = await getTournament(tournament_id);
   await channel!.send(`Hey <@&${tournament.role_id}>!\n` + message);
+}
+
+export async function notifyTeam(team_id: number, message: string) {
+  notify(
+    (await getTeamMembers(team_id)).map((m) => m.id),
+    message,
+  );
+}
+
+export async function notifyTim(message: string) {
+  const channel = (await client.channels.fetch(
+    USERS_CHANNEL_ID,
+  )) as TextChannel;
+  await channel!.send(`Hey <@416608403343802368> !\n` + message);
 }

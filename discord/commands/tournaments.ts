@@ -1,10 +1,9 @@
-import type { StageType, TournamentState } from "@/database/model";
+import type { StageType } from "@/database/model";
 import { getParticipantsFromTournamentId } from "@/database/participants";
 import {
-  confirmTeam,
   getTeamMembers,
-  getTeams,
   getTeamsFromTournamentId,
+  getUnconfirmedTeamsFromTournamentId,
 } from "@/database/teams";
 import {
   createMatch,
@@ -26,6 +25,7 @@ import {
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 import { notifyTournament } from "../logging";
+import { _deleteTeam } from "./teams";
 
 async function tournamentDataAsString(id: number): Promise<string> {
   const tournament = await getTournament(id);
@@ -112,18 +112,19 @@ const LIST_TOURNAMENTS: DiscordCommand = {
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournaments = await getTournaments();
-    const teams = await getTeams();
     await interaction.editReply({
       content:
         `## Tournois\nNombre : \`${tournaments.length}\`\n` +
-        tournaments
-          .map(
-            (t) =>
-              `- \`${t.name}\`, ${teams.filter((team) => team.tournament_id === t.id).length} ` +
-              `${t.team_size > 1 ? "équipes inscrites" : "inscrits"}` +
-              `${t.state === "opened" ? " | Inscriptions ouvertes" : ""}\n`,
+        (
+          await Promise.all(
+            tournaments.map(
+              async (t) =>
+                `- \`${t.name}\`, ${(await getTeamsFromTournamentId(t.id)).length} ` +
+                `${t.team_size > 1 ? "équipes inscrites" : "inscrits"}` +
+                `${t.state === "opened" ? " | Inscriptions ouvertes" : ""}\n`,
+            ),
           )
-          .join(""),
+        ).join(""),
     });
   },
 };
@@ -272,9 +273,26 @@ const START_TOURNAMENT: DiscordCommand = {
 
     const stages = await getStagesFromTournamentId(tournament.id);
 
-    (await getTeamsFromTournamentId(tournament.id)).forEach((t) =>
-      confirmTeam(t.id),
-    );
+    if (tournament.team_size > 1) {
+      (await getUnconfirmedTeamsFromTournamentId(tournament.id)).forEach(
+        async (t) =>
+          await _deleteTeam(
+            t.id,
+            interaction.guild!,
+            `Votre équipe n'a pas confirmé son inscription au tournoi.`,
+          ),
+      );
+    } else {
+      (await getUnconfirmedTeamsFromTournamentId(tournament.id)).forEach(
+        async (t) =>
+          await _deleteTeam(
+            t.id,
+            interaction.guild!,
+            `Tu n'as pas confirmé ta participation au tournoi.`,
+          ),
+      );
+    }
+
     notifyTournament(tournament.id, "Le tournoi à commencé!");
     await interaction.editReply({
       content: `Le tournoi ${tournament.name} a été généré et à ${stages.length} stages de type : ${stages.map((s) => `\`${s.type}\``).join(", ")}`,
@@ -300,16 +318,6 @@ const DELETE_TOURNAMENT: DiscordCommand = {
     const tournament = await getTournamentFromName(tournament_name!);
     if (!tournament) {
       throwError({ type: "not_found", message: "DB Tournament not found" });
-    }
-
-    if (
-      !(["created", "opened"] as TournamentState[]).includes(tournament.state)
-    ) {
-      throwError({
-        type: "invalid_data",
-        source: "user",
-        message: `\`${tournament.name}\` has ${tournament.state} and can't be deleted.`,
-      });
     }
 
     await deleteTournament(tournament.id);

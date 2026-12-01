@@ -3,6 +3,10 @@ import {
   getParticipantsFromTournamentId,
 } from "@/database/participants";
 import { register, unregister } from "@/database/registrations";
+import {
+  confirmTeam,
+  getTeamFromTournamentNameAndCreator,
+} from "@/database/teams";
 import { getTournamentFromName } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -143,4 +147,37 @@ const UNREGISTER: DiscordCommand = {
   },
 };
 
-export const REGISTRATIONS_COMMANDS = [REGISTER, UNREGISTER];
+const CONFIRM: DiscordCommand = {
+  name: "confirm",
+  description: "Confirme ta participation à un tournoi.",
+  options: [
+    {
+      name: "tournoi",
+      description: "Le tournoi pour lequel tu confirmes ta participation",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+  ],
+  async handler(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const participant = await getParticipantFromDiscordId(interaction.user.id);
+    const tournament_name = interaction.options.getString("tournoi");
+    const team = await getTeamFromTournamentNameAndCreator(
+      tournament_name!,
+      participant.id,
+    );
+    if (!team) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Tu n'as pas l'air de t'être inscrit·e à ce tournoi.",
+      });
+    }
+    confirmTeam(team.id);
+    await interaction.editReply({
+      content: `Ta participation au tournoi \`${tournament_name!}\` a été confirmée.`,
+    });
+  },
+};
+
+export const REGISTRATIONS_COMMANDS = [REGISTER, UNREGISTER, CONFIRM];

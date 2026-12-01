@@ -5,6 +5,7 @@ import {
   type Participant,
 } from "@/database/participants";
 import {
+  confirmTeam,
   createTeam,
   deleteEnrollment,
   deleteTeam,
@@ -14,6 +15,7 @@ import {
   getTeamMembers,
   getTeams,
   insertEnrollment,
+  isConfirmed,
   type Team,
 } from "@/database/teams";
 import {
@@ -80,7 +82,7 @@ async function sendTeamInvite(participant: Participant, team: Team) {
   });
 }
 
-async function _deleteTeam(id: number, guild: Guild) {
+export async function _deleteTeam(id: number, guild: Guild, reason?: string) {
   const team = await getTeam(id);
   const members = await getTeamMembers(team.id);
   const tournament = await getTournament(team.tournament_id);
@@ -92,11 +94,18 @@ async function _deleteTeam(id: number, guild: Guild) {
     ).remove(tournament.role_id),
   );
 
-  (notify(
-    members.map((m) => m.id),
-    `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée.`,
-  ),
-    await deleteTeam(team.id));
+  if (tournament.team_size > 1) {
+    notify(
+      members.map((m) => m.id),
+      `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée.\nRaison : ${reason}`,
+    );
+  } else {
+    notify(
+      [members[0].id],
+      `Ton inscription au tournoi \`${tournament.name}\` a été suprimée.\nRaison : ${reason}`,
+    );
+  }
+  await deleteTeam(team.id);
 }
 
 const CREATE_TEAM: DiscordCommand = {
@@ -135,7 +144,8 @@ const CREATE_TEAM: DiscordCommand = {
       throwError({
         type: "invalid_data",
         source: "user",
-        message: "Ce tournoi ne se joue pas en équipes.",
+        message:
+          "Ce tournoi ne se joue pas en équipes. Inscrit toi avec \`/register\`",
       });
     }
 
@@ -320,10 +330,26 @@ const INVITE: DiscordCommand = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const participant_user = interaction.options.getUser("participant");
     const tournament_name = interaction.options.getString("tournoi");
+    const tournament = await getTournamentFromName(tournament_name!);
+    if (!tournament) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: `Le tournoi \`${tournament_name!}\` n'a pas été trouvé.`,
+      });
+    }
     const team = await getTeamFromTournamentNameAndCreator(
       tournament_name!,
       (await getParticipantFromDiscordId(interaction.user.id)).id,
     );
+
+    if (tournament.team_size < 2) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Ce tournoi ne se joue pas en équipes.",
+      });
+    }
 
     if (!team) {
       throwError({
@@ -351,7 +377,6 @@ const INVITE: DiscordCommand = {
       });
     }
 
-    const tournament = await getTournament(team.tournament_id);
     if ((await getTeamMembers(team.id)).length >= tournament.team_size) {
       throwError({
         type: "other",
@@ -557,6 +582,80 @@ const LEAVE: DiscordCommand = {
   },
 };
 
+const CONFIRM_TEAM: DiscordCommand = {
+  name: "confirm_team",
+  description: "Confirme l'inscription de ton équipe à un tournoi.",
+  options: [
+    {
+      name: "tournoi",
+      description: "Le tournoi pour lequel tu veut confirmer ton équipe.",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+  ],
+  async handler(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const tournament_name = interaction.options.getString("tournoi");
+
+    const tournament = await getTournamentFromName(tournament_name!);
+    if (!tournament) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Le tournoi n'a pas été trouvé",
+      });
+    }
+
+    const participant = await getParticipantFromDiscordId(interaction.user.id);
+
+    const team = await getTeamFromTournamentNameAndCreator(
+      tournament_name!,
+      participant.id,
+    );
+    if (!team) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: `Je n'ai pas trouvé d'équipe pour le tournoi ${tournament_name!} dont tu es capitaine.`,
+      });
+    }
+
+    if ((await getTeamMembers(team.id)).length !== tournament.team_size) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "L'équipe n'a pas le bon nombre de participant·e·s.",
+      });
+    }
+
+    if (await isConfirmed(team.id)) {
+      await interaction.editReply({
+        content: "Cette équipe a déjà été confirmée.",
+      });
+    } else {
+      const confirm = new ButtonBuilder()
+        .setCustomId(`team_confirm:${team.id}:confirm`)
+        .setLabel("Confirmer")
+        .setStyle(ButtonStyle.Primary);
+
+      const cancel = new ButtonBuilder()
+        .setCustomId(`team_confirm:${team.id}:cancel`)
+        .setLabel("Annuler")
+        .setStyle(ButtonStyle.Secondary);
+
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        confirm,
+        cancel,
+      );
+
+      await interaction.editReply({
+        content: `Confirmes-tu la participation de **${team.name}** au tournoi \`${tournament.name}\` ? L'équipe et ses équipier·e·s ne pourront plus être modifiés.`,
+        components: [row],
+      });
+    }
+  },
+};
+
 const TEAM_INVITE: ComponentInteraction = {
   name: "team_invite",
   async handler(interaction, args) {
@@ -679,9 +778,72 @@ const TEAM_DELETE: ComponentInteraction = {
             });
 
     if (supprimer) {
-      await _deleteTeam(team.id, interaction.guild!);
+      await _deleteTeam(
+        team.id,
+        interaction.guild!,
+        `<@${creator.discord_id}> l'a supprimée.`,
+      );
       await interaction.update({
         content: `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée`,
+        components: [],
+      });
+    } else {
+      await interaction.update({
+        content: `Opération annulée`,
+        components: [],
+      });
+    }
+  },
+};
+
+const TEAM_CONFIRM: ComponentInteraction = {
+  name: "team_confirm",
+  async handler(interaction, args) {
+    const team = await getTeam(parseInt(args[0]));
+    const creator = await getParticipant(team.creator);
+
+    if (interaction.user.id !== creator.discord_id) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Ce message n'est pas destiné à toi.",
+      });
+    }
+
+    if (
+      (await getTeamMembers(team.id)).length !==
+      (await getTournament(team.tournament_id)).team_size
+    ) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "L'équipe n'a pas le bon nombre de participant·e·s.",
+      });
+    }
+
+    if (team.confirmed) {
+      await interaction.update({
+        content: `Cette équipe a déjà été confirmée.`,
+        components: [],
+      });
+      return;
+    }
+
+    const confirm =
+      args[1] === "confirm"
+        ? true
+        : args[1] === "cancel"
+          ? false
+          : throwError({
+              type: "invalid_data",
+              source: "other",
+              message: "invalid customId",
+            });
+
+    if (confirm) {
+      confirmTeam(team.id);
+      await interaction.update({
+        content: `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été confirmée`,
         components: [],
       });
     } else {
@@ -696,10 +858,15 @@ const TEAM_DELETE: ComponentInteraction = {
 export const TEAMS_COMMANDS = [
   CREATE_TEAM,
   DELETE_TEAM,
+  CONFIRM_TEAM,
   LIST_TEAMS,
   TEAM_DATA,
   INVITE,
   KICK,
   LEAVE,
 ];
-export const TEAM_BUTTON_INTERACTIONS = [TEAM_INVITE, TEAM_DELETE];
+export const TEAM_BUTTON_INTERACTIONS = [
+  TEAM_INVITE,
+  TEAM_DELETE,
+  TEAM_CONFIRM,
+];

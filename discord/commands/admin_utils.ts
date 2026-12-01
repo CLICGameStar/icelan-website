@@ -1,4 +1,5 @@
 import { rawSqlQuery } from "@/database/main";
+import { getTeamFromName } from "@/database/teams";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType,
@@ -14,7 +15,7 @@ import {
   type DiscordCommand,
 } from "../discord";
 import { throwError } from "../error";
-import { LOG_CHANNEL_ID } from "../logging";
+import { LOG_CHANNEL_ID, notifyTeam, notifyTim } from "../logging";
 
 const SQL_QUERY: DiscordCommand = {
   name: "sql_query",
@@ -65,6 +66,62 @@ const SQL_QUERY: DiscordCommand = {
       content: "Demande envoyée",
       flags: MessageFlags.Ephemeral,
     });
+  },
+};
+
+const PING_TEAM: DiscordCommand = {
+  name: "ping_team",
+  description:
+    "[ADMIN] Send a message as NICeLAN that will ping the concerned team.",
+  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  options: [
+    {
+      name: "team",
+      description: "The team you want to ping",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+    {
+      name: "message",
+      description: "The message",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+  ],
+  async handler(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const message = interaction.options.getString("message");
+    const team = await getTeamFromName(interaction.options.getString("team")!);
+    if (!team) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Team not found.",
+      });
+    }
+    notifyTeam(team.id, message!);
+    await interaction.editReply({ content: "Equipe notifiée." });
+  },
+};
+
+const PING_TIM: DiscordCommand = {
+  name: "ping_tim",
+  description:
+    "[ADMIN] Send a message as NICeLAN that will ping the concerned tim.",
+  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  options: [
+    {
+      name: "message",
+      description: "The message",
+      type: ApplicationCommandOptionType.String,
+      required: true,
+    },
+  ],
+  async handler(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const message = interaction.options.getString("message");
+    notifyTim(message!);
+    await interaction.editReply({ content: "Tim notifié." });
   },
 };
 
@@ -125,5 +182,5 @@ const SQL_CONFIRM: ComponentInteraction = {
   },
 };
 
-export const ADMIN_UTIL_COMMANDS = [SQL_QUERY];
+export const ADMIN_UTIL_COMMANDS = [SQL_QUERY, PING_TEAM, PING_TIM];
 export const ADMIN_INTERACTION_COMPONENTS = [SQL_CONFIRM];

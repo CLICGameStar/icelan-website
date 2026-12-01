@@ -1,5 +1,5 @@
 import { openDatabase } from "./main";
-import type { NewTeam } from "./teams";
+import { type NewTeam } from "./teams";
 
 export async function register(
   participant_id: number,

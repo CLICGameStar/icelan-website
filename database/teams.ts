@@ -17,7 +17,7 @@ export type Team = NewTeam & {
 
 export type Enrollment = DBEnrollment;
 
-function dbToTeam(dbt: DBTeam): Team {
+export function dbToTeam(dbt: DBTeam): Team {
   return { ...dbt, confirmed: dbt.confirmed == 1 };
 }
 
@@ -60,11 +60,9 @@ export async function insertEnrollment(e: Enrollment): Promise<number> {
 export async function getTeam(id: number): Promise<Team> {
   const conn = await openDatabase();
   const st = conn.prepare<number, DBTeam>(`
-    SELECT t.*
-    FROM teams t
-    JOIN tournaments tr ON tr.id = t.tournament_id
-    WHERE tr.team_size > 1
-     AND t.id = ?`);
+    SELECT *
+    FROM teams
+    WHERE id = ?`);
 
   const team = st.get(id);
   if (!team) {
@@ -75,11 +73,7 @@ export async function getTeam(id: number): Promise<Team> {
 
 export async function getTeams(): Promise<Team[]> {
   const conn = await openDatabase();
-  const st = conn.prepare<[], DBTeam>(`
-    SELECT t.*
-    FROM teams t
-    JOIN tournaments tr ON tr.id = t.tournament_id
-    WHERE tr.team_size > 1`);
+  const st = conn.prepare<[], DBTeam>("SELECT * FROM teams");
   const teams = st.all();
   return teams.map(dbToTeam);
 }
@@ -108,9 +102,7 @@ export async function getTeamsFromParticpantId(
       `SELECT t.*
        FROM teams t
        JOIN enrollments e ON e.team_id = t.id
-       JOIN tournaments tr ON tr.id = t.tournament_id
-       WHERE e.participant_id = ?
-        AND tr.team_size > 1`,
+       WHERE e.participant_id = ?`,
     )
     .all(participant_id)
     .map(dbToTeam);
@@ -128,10 +120,9 @@ export async function getTeamFromNameAndTournamentName(
       FROM teams t
       JOIN tournaments tr ON tr.id = t.tournament_id
       WHERE t.name = ?
-       AND tr.name = ?
-       AND tr.team_size > 1`,
+       AND tr.name = ?`,
     )
-    .get(team_name.trim(), tournament_name.trim());
+    .get(team_name.trim(), tournament_name.trim().toLowerCase());
   return team ? dbToTeam(team) : null;
 }
 
@@ -147,10 +138,9 @@ export async function getTeamFromTournamentNameAndCreator(
       FROM teams t
       JOIN tournaments tr ON tr.id = t.tournament_id
       WHERE t.creator = ?
-       AND tr.name = ?
-       AND tr.team_size > 1`,
+       AND tr.name = ?`,
     )
-    .get(creator_id, tournament_name.trim());
+    .get(creator_id, tournament_name.trim().toLowerCase());
   return team ? dbToTeam(team) : null;
 }
 
@@ -184,8 +174,56 @@ export async function confirmTeam(id: number) {
   (await openDatabase())
     .prepare(
       `UPDATE teams
-    SET confirmed = 1
-    WHERE id = ?`,
+      SET confirmed = 1
+      WHERE id = ?`,
     )
     .run(id);
+}
+
+export async function getUnconfirmedTeamsFromTournamentId(
+  tournament_id: number,
+): Promise<Team[]> {
+  return (await openDatabase())
+    .prepare<number, DBTeam>(
+      `SELECT *
+      FROM teams
+      WHERE tournament_id = ?
+        AND confirmed = 0`,
+    )
+    .all(tournament_id)
+    .map(dbToTeam);
+}
+
+export async function isConfirmed(id: number): Promise<boolean> {
+  return (
+    (await openDatabase())
+      .prepare<number, number>("SELECT confirmed FROM teams WHERE id = ?")
+      .get(id) === 1
+  );
+}
+
+export async function getTeamCreatorId(id: number): Promise<number> {
+  const creator_id = (await openDatabase())
+    .prepare<number, number>(
+      `SELECT creator
+      FROM teams
+      WHERE id = ?`,
+    )
+    .get(id);
+  if (!creator_id) {
+    throwError({ type: "not_found", message: "DB Team not found." });
+  }
+  return creator_id;
+}
+
+export async function getTeamFromName(team_name: string): Promise<Team | null> {
+  const team = (await openDatabase())
+    .prepare<[string], DBTeam>(
+      `
+      SELECT *
+      FROM teams
+      WHERE name = ?`,
+    )
+    .get(team_name.trim());
+  return team ? dbToTeam(team) : null;
 }
