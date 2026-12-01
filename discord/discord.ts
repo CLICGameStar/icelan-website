@@ -28,7 +28,7 @@ import type { BotError } from "./error";
 import { logToDiscord } from "./logging";
 import { BINGO_COMMANDS } from "./commands/bingo";
 import { insertParticipantInDatabase } from "@/database/participants";
-import { createParticipantsBingos } from "@/database/bingo";
+import { initParticipantsBingos } from "@/database/bingo";
 
 export const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],

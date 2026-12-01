@@ -157,12 +157,19 @@ FROM participants p;
 
 CREATE TABLE IF NOT EXISTS bingo (
     mapping INTEGER NOT NULL,
-    "index" INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY,
     "name" TEXT,
     points INTEGER,
-    UNIQUE ("index"),
+    UNIQUE (id),
     UNIQUE (mapping),
     UNIQUE ("name")
+);
+
+CREATE TABLE IF NOT EXISTS participants_bingos (
+    participant_id INTEGER NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+    bingo_id INTEGER NOT NULL REFERENCES bingo(id) ON DELETE CASCADE,
+    completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+    PRIMARY KEY (participant_id, bingo_id)
 );
 
 CREATE TABLE IF NOT EXISTS bingo_line_points (

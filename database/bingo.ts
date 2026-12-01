@@ -1,6 +1,6 @@
 import { throwError } from "@/discord/error";
 import { openDatabase } from "./main"
-import { DBBingoEntry } from "./model";
+import { DBBingoEntry, DBParticipant } from "./model";
 
 export type BingoEntry = {
     name: string
@@ -11,13 +11,13 @@ export type BingoEntry = {
 
 export async function addBingoEntryToDB(entry: BingoEntry) {
     (await openDatabase()).prepare(
-        "INSERT OR REPLACE INTO bingo(\"index\", mapping, \"name\", points) VALUES(?, ?, ?, ?)"
+        "INSERT OR REPLACE INTO bingo(id, mapping, \"name\", points) VALUES(?, ?, ?, ?)"
     ).run(entry.index, entry.mapping, entry.name, entry.points);
 }
 
 export async function getBingoEntry(index: number): Promise<BingoEntry> {
     return (await openDatabase()).prepare<number, DBBingoEntry>(
-        `SELECT * FROM bingo WHERE "index" = ?`
+        `SELECT * FROM bingo WHERE id = ?`
     ).get(index) ?? throwError({
         type: "invalid_data",
         source: "user",
@@ -25,34 +25,27 @@ export async function getBingoEntry(index: number): Promise<BingoEntry> {
     });
 }
 
-export async function validateParticipantBingoEntry(pID: number, index: number) {
+export async function validateParticipantBingoEntry(pID: number, bingoID: number) {
     (await openDatabase()).prepare(
-        `UPDATE bingo_${pID} SET validated = ? WHERE "index" = ?`
-    ).run(1, index);
+        `UPDATE participants_bingos SET completed = ? WHERE bingo_id = ? AND participant_id = ?`
+    ).run(1, bingoID, pID);
 }
 
-export async function createParticipantsBingos() {
+export async function initParticipantsBingos() {
     const db = await openDatabase();
-    const ids = db.prepare<unknown[], {id: number}>(
-        "SELECT id FROM participants"
-    ).all();
-    
-    for (const {id} of ids) {
-        db.prepare(
-            `CREATE TABLE IF NOT EXISTS bingo_${id} (
-                "index" INTEGER PRIMARY KEY,
-                validated INTEGER NOT NULL DEFAULT 0 CHECK (validated IN (0, 1))
-            )`
-        ).run();
+    const pIDs = db.prepare<unknown[], DBParticipant>(
+        "SELECT * FROM participants"
+    ).all().map(p => p.id);
 
-        const bingoEntriesIndex = db.prepare<unknown[], {idx: number}>(
-            "SELECT \"index\" FROM bingo"
-        ).all();
+    for (const pID of pIDs) {
+        const bingoEntriesIndex = db.prepare<unknown[], DBBingoEntry>(
+            "SELECT * FROM bingo"
+        ).all().map(e => e.mapping);
 
-        for (const {idx} of bingoEntriesIndex) {
+        for (const bingoID of bingoEntriesIndex) {
             db.prepare(
-                `INSERT OR REPLACE INTO bingo_${id} ("index", validated) VALUES (?, ?)`
-            ).run(idx, 0);
+                `INSERT OR REPLACE INTO participants_bingos (participant_id, bingo_id, completed) VALUES (?, ?, ?)`
+            ).run(pID, bingoID, 0);
         }
     }
 }

@@ -1,6 +1,6 @@
 import { ApplicationCommandOptionType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { DiscordCommand } from "../discord";
-import { addBingoEntryToDB, BingoEntry, createParticipantsBingos, getBingoEntry, validateParticipantBingoEntry } from "@/database/bingo";
+import { addBingoEntryToDB, BingoEntry, initParticipantsBingos, getBingoEntry, validateParticipantBingoEntry } from "@/database/bingo";
 import { throwError } from "../error";
 import { openDatabase } from "@/database/main";
 import { getParticipantFromDiscordId } from "@/database/participants";
@@ -48,7 +48,7 @@ const ADD_BINGO_ENTRIES: DiscordCommand = {
             addBingoEntryToDB(e)            
         });
 
-        await createParticipantsBingos();
+        await initParticipantsBingos();
 
         await interaction.editReply({content: "Entries successfully added to the database"});
     }    
