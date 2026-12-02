@@ -42,9 +42,8 @@ export default async function Informations() {
           <Image
             src="/images/timeline.svg"
             alt="Timeline"
-            width={128}
-            height={128}
-            className="w-4/5 max-w-xl mb-16"
+            width={1024}
+            height={1024}
           />
         </p>
 
