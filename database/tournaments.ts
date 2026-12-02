@@ -29,6 +29,13 @@ export type NewStage = {
 };
 export type Stage = DBStage;
 
+export type ManualStage = {
+  stage_id: number;
+  match_id: number;
+  ranking: number[];
+  points: number[];
+};
+
 export type NewMatch = {
   stage_id: number;
   round: number;
@@ -174,6 +181,57 @@ export async function getStage(id: number): Promise<Stage> {
   return stage;
 }
 
+export async function getManualStageFromTournamentId(
+  tournament_id: number,
+): Promise<ManualStage> {
+  const conn = await openDatabase();
+  const stage = conn
+    .prepare<number, DBStage>(
+      `SELECT *
+      FROM stages
+      WHERE tournament_id = ?`,
+    )
+    .get(tournament_id);
+
+  if (!stage) {
+    throwError({ type: "not_found", message: "DB Stage not found." });
+  }
+  if (stage.type !== "manual") {
+    throwError({
+      type: "invalid_data",
+      source: "database",
+      message: "Tournament not of manual type.",
+    });
+  }
+  const match = conn
+    .prepare<number, DBMatch>(
+      `SELECT *
+    FROM matches
+    WHERE stage_id = ?`,
+    )
+    .get(stage.id);
+  if (!match) {
+    throwError({ type: "not_found", message: "DBMatch not found." });
+  }
+
+  return {
+    stage_id: stage.id,
+    match_id: match.id,
+    ranking: await getMatchTeamIdsByPlacement(match.id),
+    points: JSON.parse(stage.settings, (k, v) => k === "points"),
+  };
+}
+
+export async function setManualStagePoints(stage_id: number, points: number[]) {
+  (await openDatabase())
+    .prepare(
+      `UPDATE stages
+      SET settings = ?
+      WHERE id = ?`,
+    )
+    .run(JSON.stringify(points), stage_id);
+}
+
 export async function getStagesFromTournamentId(
   tournament_id: number,
 ): Promise<Stage[]> {
@@ -238,11 +296,26 @@ export async function getMatchSlots(match_id: number): Promise<MatchSlot[]> {
   return (await openDatabase())
     .prepare<number, DBMatchSlot>(
       `SELECT *
-    FROM match_slots
-    WHERE match_id = ?`,
+      FROM match_slots
+      WHERE match_id = ?
+      ORDER BY placement IS NULL, placement, slot`,
     )
     .all(match_id)
     .map(dbToMatchSlot);
+}
+
+export async function getMatchTeamIdsByPlacement(
+  match_id: number,
+): Promise<number[]> {
+  return (await openDatabase())
+    .prepare<number, { team_id: number }>(
+      `SELECT team_id
+      FROM match_slots
+      WHERE match_id = ? AND team_id IS NOT NULL
+      ORDER BY placement IS NULL, placement, slot`,
+    )
+    .all(match_id)
+    .map((row) => row.team_id);
 }
 
 export async function setMatchSlotTeam(id: number, team_id: number | null) {

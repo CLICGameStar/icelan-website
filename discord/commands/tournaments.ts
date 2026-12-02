@@ -15,7 +15,9 @@ import {
   getTournaments,
   insertStage,
   insertTournament,
+  setManualStagePoints,
   setTournamentState,
+  type ManualStage,
 } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -84,6 +86,7 @@ async function generateStage(stage_id: number) {
   const stage = await getStage(stage_id);
   switch (stage.type) {
     case "manual":
+      generateManualStage(stage_id);
       break;
     default:
       throwError({
@@ -104,6 +107,39 @@ async function generateSpeedrunStage(stage_id: number) {
     },
     0,
   );
+}
+
+async function generateManualStage(
+  stage_id: number,
+  points?: number[],
+): Promise<ManualStage> {
+  const stage = await getStage(stage_id);
+  const teams = await getTeamsFromTournamentId(stage.tournament_id);
+
+  const match_id = await createMatch(
+    {
+      stage_id: stage.id,
+      round: 0,
+      bracket: "main",
+    },
+    teams.length,
+  );
+
+  await setManualStagePoints(stage.id, await pointsArray(teams.length));
+
+  return {
+    stage_id: stage.id,
+    match_id: match_id,
+    ranking: teams.map((p) => -1),
+    points: points ?? [],
+  };
+}
+
+function pointsArray(teams: number): Promise<number[]> {
+  throwError({
+    type: "not_implemented",
+    message: "pointsArray() not implemented",
+  });
 }
 
 const LIST_TOURNAMENTS: DiscordCommand = {
@@ -264,12 +300,12 @@ const START_TOURNAMENT: DiscordCommand = {
       ),
     );
 
-    await setTournamentState(tournament.id, "started");
-
     await generateTournament(
       tournament.id,
       interaction.options.getString("format")! as TournamentFormat,
     );
+
+    await setTournamentState(tournament.id, "started");
 
     const stages = await getStagesFromTournamentId(tournament.id);
 
