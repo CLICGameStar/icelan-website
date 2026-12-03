@@ -1,4 +1,7 @@
-import { rawSqlQuery } from "@/database/main";
+import {
+  archiveAndClearDatabase,
+  rawSqlQuery,
+} from "@/database/main";
 import { getTeamFromName } from "@/database/teams";
 import {
   ActionRowBuilder,
@@ -64,6 +67,39 @@ const SQL_QUERY: DiscordCommand = {
 
     await interaction.reply({
       content: "Demande envoyée",
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+};
+
+const CLEAR_DATABASE: DiscordCommand = {
+  name: "clear_database",
+  description: "[ADMIN] Archive and clear the whole database.",
+  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  async handler(interaction) {
+    const confirm = new ButtonBuilder()
+      .setCustomId(`clear_database:${interaction.user.id}:confirm`)
+      .setLabel("Archiver et vider")
+      .setStyle(ButtonStyle.Danger);
+    const cancel = new ButtonBuilder()
+      .setCustomId(`clear_database:${interaction.user.id}:cancel`)
+      .setLabel("Annuler")
+      .setStyle(ButtonStyle.Secondary);
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      confirm,
+      cancel,
+    );
+    const channel = (await client.channels.fetch(
+      LOG_CHANNEL_ID,
+    )) as TextChannel;
+    await channel.send({
+      content:
+        `<@&1573014452016648274>\n<@${interaction.user.id}> demande une remise à zéro complète de la base de données. ` +
+        "Une copie sera créée dans `database-archives/` avant la suppression des données. Les valeurs Bingo par défaut seront réinitialisées. Un autre admin doit confirmer. En développement, un marqueur empêchera `seed.sql` de repeupler la base au redémarrage.",
+      components: [row],
+    });
+    await interaction.reply({
+      content: "Demande de remise à zéro envoyée pour validation.",
       flags: MessageFlags.Ephemeral,
     });
   },
@@ -182,5 +218,70 @@ const SQL_CONFIRM: ComponentInteraction = {
   },
 };
 
-export const ADMIN_UTIL_COMMANDS = [SQL_QUERY, PING_TEAM, PING_TIM];
-export const ADMIN_INTERACTION_COMPONENTS = [SQL_CONFIRM];
+const CLEAR_DATABASE_CONFIRM: ComponentInteraction = {
+  name: "clear_database",
+  async handler(interaction, args) {
+    if (
+      !(await interaction.memberPermissions?.has(
+        PermissionFlagsBits.Administrator,
+      ))
+    ) {
+      await interaction.reply({
+        content: "T pas admin >:(",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    if (interaction.user.id === args[0]) {
+      await interaction.reply({
+        content: "Tu ne peut pas confirmer toi-même cette remise à zéro >:(",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    switch (args[1]) {
+      case "confirm":
+        await interaction.deferReply();
+        try {
+          const archivePath = await archiveAndClearDatabase();
+          await interaction.editReply(
+            `<@${args[0]}> La base a été archivée puis vidée. Archive : \`${archivePath}\``,
+          );
+          await interaction.message.delete();
+        } catch (error) {
+          console.error("Database archive and clear failed", error);
+          const message =
+            error instanceof Error ? error.message : String(error);
+          await interaction.editReply(
+            `Échec de la remise à zéro. Vérifie l'état de la base et l'archive avant de réessayer.\n${message}`,
+          );
+        }
+        break;
+      case "cancel":
+        await interaction.reply({
+          content: `<@${args[0]}> La remise à zéro a été annulée.`,
+        });
+        await interaction.message.delete();
+        break;
+      default:
+        throwError({
+          type: "invalid_data",
+          source: "other",
+          message: "invalid customId",
+        });
+    }
+  },
+};
+
+export const ADMIN_UTIL_COMMANDS = [
+  SQL_QUERY,
+  CLEAR_DATABASE,
+  PING_TEAM,
+  PING_TIM,
+];
+export const ADMIN_INTERACTION_COMPONENTS = [
+  SQL_CONFIRM,
+  CLEAR_DATABASE_CONFIRM,
+];

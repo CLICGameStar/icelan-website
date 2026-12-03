@@ -77,6 +77,7 @@ export interface DBMatch {
   id: number;
   stage_id: number;
   round: number;
+  group_id: number;
   bracket: BracketType;
 }
 

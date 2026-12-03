@@ -1,23 +1,25 @@
-import type { StageType } from "@/database/model";
 import { getParticipantsFromTournamentId } from "@/database/participants";
+import { getFinalRanking } from "@/database/finish";
 import {
+  DEFAULT_GROUP_QUALIFIERS,
+  DEFAULT_SINGLE_POOL_QUALIFIERS,
+  isStartFormat,
+  startTournament,
+} from "@/database/stages";
+import {
+  getConfirmedTeamsFromTournamentId,
   getTeamMembers,
+  getTeamLabels,
   getTeamsFromTournamentId,
   getUnconfirmedTeamsFromTournamentId,
 } from "@/database/teams";
 import {
-  createMatch,
   deleteTournament,
-  getStage,
   getStagesFromTournamentId,
   getTournament,
   getTournamentFromName,
   getTournaments,
-  insertStage,
   insertTournament,
-  setManualStagePoints,
-  setTournamentState,
-  type ManualStage,
 } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
@@ -32,7 +34,9 @@ import { _deleteTeam } from "./teams";
 async function tournamentDataAsString(id: number): Promise<string> {
   const tournament = await getTournament(id);
   const teams = await getTeamsFromTournamentId(id);
+  const teamLabels = await getTeamLabels(id);
   const participants = await getParticipantsFromTournamentId(id);
+  const ranking = await getFinalRanking(id);
   return (
     `## Data about <@&${tournament.role_id}>\n` +
     `- \`id\`: ${tournament.id}\n` +
@@ -43,103 +47,20 @@ async function tournamentDataAsString(id: number): Promise<string> {
     `- \`ends_at\`: ${tournament.ends_at}\n` +
     `### Teams\n` +
     `Amount: \`${teams.length}\`\n` +
-    teams.map((t) => `- **${t.name}**\n`).join("") +
+    teams.map((t) => `- **${teamLabels.get(t.id) ?? t.name}**\n`).join("") +
     `### Participants\n` +
     `Amount: \`${participants.length}\`\n` +
-    participants.map((p) => `- <@${p.discord_id}>\n`).join("")
+    participants.map((p) => `- <@${p.discord_id}>\n`).join("") +
+    (ranking.length > 0
+      ? `### Final ranking (points: admins only)\n` +
+        ranking
+          .map(
+            (r) =>
+              `${r.rank + 1}. ${r.label} - ${r.points === null ? "no points scale" : `${r.points} pts`}\n`,
+          )
+          .join("")
+      : "")
   );
-}
-
-type TournamentFormat =
-  | "single_elimination"
-  | "double_elimination"
-  | "round_robin"
-  | "ffa"
-  | "speedrun"
-  | "manual"
-  | "pool_and_final";
-async function generateTournament(id: number, format: TournamentFormat) {
-  let stage_type: StageType;
-  switch (format) {
-    case "manual":
-      stage_type = "manual";
-      break;
-    default:
-      throwError({
-        type: "invalid_data",
-        source: "user",
-        message: "Not a valid format or not implemented yet.",
-      });
-  }
-
-  const stage_id = await insertStage({
-    tournament_id: id,
-    position: 0,
-    type: stage_type,
-    name: "Main Stage",
-  });
-
-  await generateStage(stage_id);
-}
-
-async function generateStage(stage_id: number) {
-  const stage = await getStage(stage_id);
-  switch (stage.type) {
-    case "manual":
-      generateManualStage(stage_id);
-      break;
-    default:
-      throwError({
-        type: "not_implemented",
-        message: "Stage type not implemented yet",
-      });
-  }
-}
-
-async function generateSpeedrunStage(stage_id: number) {
-  const stage = await getStage(stage_id);
-
-  createMatch(
-    {
-      stage_id: stage.id,
-      round: 0,
-      bracket: "main",
-    },
-    0,
-  );
-}
-
-async function generateManualStage(
-  stage_id: number,
-  points?: number[],
-): Promise<ManualStage> {
-  const stage = await getStage(stage_id);
-  const teams = await getTeamsFromTournamentId(stage.tournament_id);
-
-  const match_id = await createMatch(
-    {
-      stage_id: stage.id,
-      round: 0,
-      bracket: "main",
-    },
-    teams.length,
-  );
-
-  await setManualStagePoints(stage.id, await pointsArray(teams.length));
-
-  return {
-    stage_id: stage.id,
-    match_id: match_id,
-    ranking: teams.map((p) => -1),
-    points: points ?? [],
-  };
-}
-
-function pointsArray(teams: number): Promise<number[]> {
-  throwError({
-    type: "not_implemented",
-    message: "pointsArray() not implemented",
-  });
 }
 
 const LIST_TOURNAMENTS: DiscordCommand = {
@@ -190,10 +111,6 @@ const CREATE_TOURNAMENT: DiscordCommand = {
       ?.trim()
       .toLowerCase();
     let team_size = interaction.options.getNumber("team_size");
-    const format: TournamentFormat = interaction.options.getString(
-      "format",
-    ) as TournamentFormat;
-
     let role_id =
       (await interaction.guild!.roles.fetch()).find(
         (r) => r.name === tournament_name,
@@ -236,35 +153,51 @@ const START_TOURNAMENT: DiscordCommand = {
       type: ApplicationCommandOptionType.String,
       required: true,
       choices: [
-        {
-          name: "Single Elimination",
-          value: "single_elimination" as TournamentFormat,
-        },
-        {
-          name: "Double Elimination",
-          value: "double_elimination" as TournamentFormat,
-        },
-        {
-          name: "Round Robin",
-          value: "round_robin" as TournamentFormat,
-        },
-        {
-          name: "Free For All",
-          value: "ffa" as TournamentFormat,
-        },
-        {
-          name: "Speedrun",
-          value: "speedrun" as TournamentFormat,
-        },
-        {
-          name: "Manuel",
-          value: "manual" as TournamentFormat,
-        },
-        {
-          name: "RR Pool + Finale",
-          value: "pool_and_final" as TournamentFormat,
-        },
+        { name: "Single Elimination", value: "single_elimination" },
+        { name: "Double Elimination", value: "double_elimination" },
+        { name: "Round Robin (tous contre tous)", value: "round_robin" },
+        { name: "Poule + phase finale", value: "pool_and_final" },
+        { name: "Free for all", value: "free_for_all" },
+        { name: "Manuel (classement fixé par un admin)", value: "manual" },
       ],
+    },
+    {
+      name: "poules",
+      description: "Nombre de poules équilibrées (poule + finale)",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+      max_value: 20,
+    },
+    {
+      name: "qualifies_par_poule",
+      description: `Qualifiés par poule (défaut ${DEFAULT_SINGLE_POOL_QUALIFIERS} seul, ${DEFAULT_GROUP_QUALIFIERS} si plusieurs poules)`,
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+    },
+    {
+      name: "journees",
+      description: "Journées de round robin à jouer (par défaut : calendrier complet)",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+    },
+    {
+      name: "lobbies",
+      description: "Nombre de lobbies FFA parallèles",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+      max_value: 20,
+    },
+    {
+      name: "matchs",
+      description: "Nombre de matchs joués par lobby (scores cumulés)",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+      max_value: 100,
     },
   ],
   async handler(interaction) {
@@ -288,50 +221,62 @@ const START_TOURNAMENT: DiscordCommand = {
       });
     }
 
-    const teams = await getTeamsFromTournamentId(tournament.id);
-    await Promise.all(
-      teams.map(async (t) =>
-        (await getTeamMembers(t.id)).length === tournament.team_size
-          ? null
-          : throwError({
-              type: "other",
-              message: `**${t.name}** n'a pas le bon nombre de participant·e·s.`,
-            }),
-      ),
-    );
+    const format = interaction.options.getString("format")!;
+    if (!isStartFormat(format)) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message: "Format inconnu.",
+      });
+    }
 
-    await generateTournament(
-      tournament.id,
-      interaction.options.getString("format")! as TournamentFormat,
-    );
+    // Only confirmed teams play: they must be complete.
+    const confirmed = await getConfirmedTeamsFromTournamentId(tournament.id);
+    for (const t of confirmed) {
+      if ((await getTeamMembers(t.id)).length !== tournament.team_size) {
+        throwError({
+          type: "other",
+          message: `**${t.name}** n'a pas le bon nombre de participant·e·s.`,
+        });
+      }
+    }
 
-    await setTournamentState(tournament.id, "started");
+    // Generates the stage and starts the tournament in one transaction.
+    await startTournament(tournament.id, format, {
+      pool_count: interaction.options.getInteger("poules") ?? undefined,
+      qualifiers_per_pool: interaction.options.getInteger("qualifies_par_poule") ?? undefined,
+      days: interaction.options.getInteger("journees") ?? undefined,
+      lobbies: interaction.options.getInteger("lobbies") ?? undefined,
+      matches: interaction.options.getInteger("matchs") ?? undefined,
+    });
 
-    const stages = await getStagesFromTournamentId(tournament.id);
-
-    if (tournament.team_size > 1) {
-      (await getUnconfirmedTeamsFromTournamentId(tournament.id)).forEach(
-        async (t) =>
-          await _deleteTeam(
-            t.id,
-            interaction.guild!,
-            `Votre équipe n'a pas confirmé son inscription au tournoi.`,
-          ),
-      );
-    } else {
-      (await getUnconfirmedTeamsFromTournamentId(tournament.id)).forEach(
-        async (t) =>
-          await _deleteTeam(
-            t.id,
-            interaction.guild!,
-            `Tu n'as pas confirmé ta participation au tournoi.`,
-          ),
-      );
+    // Teams that never confirmed are removed.
+    const reason =
+      tournament.team_size > 1
+        ? `Votre équipe n'a pas confirmé son inscription au tournoi.`
+        : `Tu n'as pas confirmé ta participation au tournoi.`;
+    let removalFailures = 0;
+    for (const t of await getUnconfirmedTeamsFromTournamentId(tournament.id)) {
+      try {
+        await _deleteTeam(t.id, interaction.guild!, reason);
+      } catch (e) {
+        console.log(e);
+        removalFailures++;
+      }
     }
 
     notifyTournament(tournament.id, "Le tournoi à commencé!");
+    const stages = await getStagesFromTournamentId(tournament.id);
     await interaction.editReply({
-      content: `Le tournoi ${tournament.name} a été généré et à ${stages.length} stages de type : ${stages.map((s) => `\`${s.type}\``).join(", ")}`,
+      content:
+        `Le tournoi ${tournament.name} a été généré et à ${stages.length} stages de type : ${stages.map((s) => `\`${s.type}\``).join(", ")}` +
+        `\n${confirmed.length} ${tournament.team_size > 1 ? "équipes" : "participant·e·s"} confirmé·e·s.` +
+        (removalFailures > 0
+          ? `\n⚠️ ${removalFailures} inscription(s) non confirmée(s) n'ont pas pu être supprimées.`
+          : "") +
+        (confirmed.length >= 2
+          ? ""
+          : "\n⚠️ Le barème automatique exige au moins deux équipes."),
     });
   },
 };
@@ -427,12 +372,20 @@ const TOURNAMENT_INFO: DiscordCommand = {
         break;
     }
 
+    const ranking = await getFinalRanking(tournament.id);
+    const rankingText =
+      ranking.length > 0
+        ? `### Classement final\n` +
+          ranking.map((r) => `${r.rank + 1}. ${r.label}\n`).join("")
+        : "";
+
     if (tournament.team_size === 1) {
       await interaction.editReply({
         content:
           `## Infos sur le tournoi <@&${tournament.role_id}>\n` +
           `- \`nom\`: ${tournament.name}\n` +
           `- \`statut\`: ${statut}\n` +
+          rankingText +
           `### Participants\n` +
           `Nombre: \`${participants.length}\`\n` +
           participants.map((p) => `- <@${p.discord_id}>\n`).join(""),
@@ -444,6 +397,7 @@ const TOURNAMENT_INFO: DiscordCommand = {
           `- \`nom\`: ${tournament.name}\n` +
           `- \`taille des équipes\`: ${tournament.team_size}\n` +
           `- \`statut\`: ${statut}\n` +
+          rankingText +
           `### Équipes\n` +
           `Nombre: \`${teams.length}\`\n` +
           teams.map((t) => `- **${t.name}**\n`).join("") +

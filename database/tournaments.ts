@@ -29,13 +29,6 @@ export type NewStage = {
 };
 export type Stage = DBStage;
 
-export type ManualStage = {
-  stage_id: number;
-  match_id: number;
-  ranking: number[];
-  points: number[];
-};
-
 export type NewMatch = {
   stage_id: number;
   round: number;
@@ -181,57 +174,6 @@ export async function getStage(id: number): Promise<Stage> {
   return stage;
 }
 
-export async function getManualStageFromTournamentId(
-  tournament_id: number,
-): Promise<ManualStage> {
-  const conn = await openDatabase();
-  const stage = conn
-    .prepare<number, DBStage>(
-      `SELECT *
-      FROM stages
-      WHERE tournament_id = ?`,
-    )
-    .get(tournament_id);
-
-  if (!stage) {
-    throwError({ type: "not_found", message: "DB Stage not found." });
-  }
-  if (stage.type !== "manual") {
-    throwError({
-      type: "invalid_data",
-      source: "database",
-      message: "Tournament not of manual type.",
-    });
-  }
-  const match = conn
-    .prepare<number, DBMatch>(
-      `SELECT *
-    FROM matches
-    WHERE stage_id = ?`,
-    )
-    .get(stage.id);
-  if (!match) {
-    throwError({ type: "not_found", message: "DBMatch not found." });
-  }
-
-  return {
-    stage_id: stage.id,
-    match_id: match.id,
-    ranking: await getMatchTeamIdsByPlacement(match.id),
-    points: JSON.parse(stage.settings, (k, v) => k === "points"),
-  };
-}
-
-export async function setManualStagePoints(stage_id: number, points: number[]) {
-  (await openDatabase())
-    .prepare(
-      `UPDATE stages
-      SET settings = ?
-      WHERE id = ?`,
-    )
-    .run(JSON.stringify(points), stage_id);
-}
-
 export async function getStagesFromTournamentId(
   tournament_id: number,
 ): Promise<Stage[]> {
@@ -318,23 +260,24 @@ export async function getMatchTeamIdsByPlacement(
     .map((row) => row.team_id);
 }
 
-export async function setMatchSlotTeam(id: number, team_id: number | null) {
+export async function setMatchSlotTeam(
+  match_id: number,
+  slot: number,
+  team_id: number | null,
+) {
+  const conn = await openDatabase();
   if (team_id === null) {
-    (await openDatabase())
-      .prepare<number, null>(
-        `UPDATE match_slots
-        SET is_bye = 1
-        WHERE id = ?`,
+    conn
+      .prepare(
+        "UPDATE match_slots SET team_id = NULL, is_bye = 1 WHERE match_id = ? AND slot = ?",
       )
-      .run(id);
+      .run(match_id, slot);
   } else {
-    (await openDatabase())
-      .prepare<[number, number], null>(
-        `UPDATE match_slots
-    SET team_id = ?
-    WHERE id = ?`,
+    conn
+      .prepare(
+        "UPDATE match_slots SET team_id = ? WHERE match_id = ? AND slot = ?",
       )
-      .run(team_id, id);
+      .run(team_id, match_id, slot);
   }
 }
 

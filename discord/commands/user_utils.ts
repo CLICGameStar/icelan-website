@@ -25,8 +25,12 @@ const USER_INFO: DiscordCommand = {
         `### Tes équipes\n` +
         teams
           .map(
-            (t) =>
-              `- ${t.creator === p.id ? "Capitaine de " : "Équipier·e de "}**${t.name}** pour le tournoi \`${tournaments.find((tour) => tour.id === t.tournament_id)!.name}\`\n`,
+            (t) => {
+              const tournament = tournaments.find((tour) => tour.id === t.tournament_id)!;
+              return tournament.team_size === 1
+                ? `- Participant·e solo au tournoi \`${tournament.name}\`\n`
+                : `- ${t.creator === p.id ? "Capitaine de " : "Équipier·e de "}**${t.name}** pour le tournoi \`${tournament.name}\`\n`;
+            },
           )
           .join("") +
         `### Tournois auquels tu es inscrit·e\n` +

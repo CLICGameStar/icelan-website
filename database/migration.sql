@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS matches (
     id                  INTEGER PRIMARY KEY,
     stage_id            INTEGER NOT NULL REFERENCES stages(id) ON DELETE CASCADE,
     round               INTEGER NOT NULL,
+    group_id            INTEGER NOT NULL DEFAULT 0,
     bracket             TEXT NOT NULL DEFAULT 'main'
                             CHECK (bracket IN ('main','winners','losers','grand_final','third_place'))
 
@@ -122,8 +123,74 @@ CREATE TABLE IF NOT EXISTS bonus_points(
     justification   TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS challenge(
+    challenge_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    position INTEGER NOT NULL UNIQUE CHECK (
+        position = 0 OR (
+            position / 10 BETWEEN 1 AND 5 AND position % 10 BETWEEN 1 AND 5
+        )
+    ),
+    points INTEGER NOT NULL,
+    description TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bingos(
+    participant_id INTEGER NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+    challenge_id INTEGER NOT NULL REFERENCES challenge(challenge_id) ON DELETE CASCADE,
+    PRIMARY KEY (participant_id, challenge_id)
+);
+
+CREATE TABLE IF NOT EXISTS bingo_settings(
+    setting TEXT PRIMARY KEY,
+    value INTEGER NOT NULL CHECK (value >= 0)
+);
+
+INSERT OR IGNORE INTO bingo_settings(setting, value) VALUES ('line_bonus', 5);
+
+WITH RECURSIVE bingo_slots(challenge_id) AS (
+    SELECT 1
+    UNION ALL
+    SELECT challenge_id + 1 FROM bingo_slots WHERE challenge_id < 25
+)
+INSERT OR IGNORE INTO challenge(challenge_id, position, points, description)
+SELECT challenge_id,
+       ((challenge_id - 1) / 5 + 1) * 10 + ((challenge_id - 1) % 5 + 1),
+       0,
+       'Défi ' || printf('%02d', challenge_id)
+FROM bingo_slots;
+
 -- Views
-CREATE VIEW IF NOT EXISTS participant_points AS
+DROP VIEW IF EXISTS participant_points;
+DROP VIEW IF EXISTS participant_bingo_points;
+CREATE VIEW participant_bingo_points AS
+SELECT p.id AS participant_id,
+    COALESCE((SELECT SUM(c.points)
+        FROM bingos b
+            JOIN challenge c ON c.challenge_id = b.challenge_id
+        WHERE b.participant_id = p.id
+          AND c.position / 10 BETWEEN 1 AND 5
+          AND c.position % 10 BETWEEN 1 AND 5), 0)
+    + COALESCE((SELECT value FROM bingo_settings WHERE setting = 'line_bonus'), 5) * (
+        (SELECT COUNT(*) FROM (
+            SELECT c.position / 10 AS line_index
+            FROM bingos b JOIN challenge c ON c.challenge_id = b.challenge_id
+            WHERE b.participant_id = p.id
+              AND c.position / 10 BETWEEN 1 AND 5
+              AND c.position % 10 BETWEEN 1 AND 5
+            GROUP BY line_index HAVING COUNT(*) = 5
+        ))
+        + (SELECT COUNT(*) FROM (
+            SELECT c.position % 10 AS line_index
+            FROM bingos b JOIN challenge c ON c.challenge_id = b.challenge_id
+            WHERE b.participant_id = p.id
+              AND c.position / 10 BETWEEN 1 AND 5
+              AND c.position % 10 BETWEEN 1 AND 5
+            GROUP BY line_index HAVING COUNT(*) = 5
+        ))
+    ) AS points
+FROM participants p;
+
+CREATE VIEW participant_points AS
 SELECT p.id AS participant_id,
     COALESCE((SELECT SUM(rp.points)
         FROM enrollments e
@@ -137,33 +204,8 @@ SELECT p.id AS participant_id,
                 WHERE e.participant_id = p.id), 0)
     + COALESCE((SELECT SUM(points)
         FROM bonus_points b
-            WHERE b.participant_id = p.id), 0) AS points
+            WHERE b.participant_id = p.id), 0)
+    + COALESCE((SELECT bp.points
+        FROM participant_bingo_points bp
+        WHERE bp.participant_id = p.id), 0) AS points
 FROM participants p;
-
-----------------------------------------
-
-CREATE TABLE IF NOT EXISTS team_matches (
-    match_id INTEGER NOT NULL,
-    team_id INTEGER NOT NULL,
-    score INTEGER,
-    PRIMARY KEY (match_id, team_id),
-    FOREIGN KEY (match_id) REFERENCES matches(id),
-    FOREIGN KEY (team_id) REFERENCES teams(id)
-);
-
-CREATE TABLE IF NOT EXISTS matches_rr (
-    id INTEGER PRIMARY KEY,
-    tournament_id INTEGER NOT NULL,
-    tournament_stage INTEGER NOT NULL,
-    FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
-);
-
-CREATE TABLE IF NOT EXISTS team_matches_rr(
-    match_id INTEGER NOT NULL,
-    team_id INTEGER NOT NULL,
-    score INTEGER,
-    next_match INTEGER REFERENCES matches_rr(id),
-    PRIMARY KEY (match_id, team_id),
-    FOREIGN KEY (match_id) REFERENCES matches_rr(id),
-    FOREIGN KEY (team_id) REFERENCES teams(id)
-);

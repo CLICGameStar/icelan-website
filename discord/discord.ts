@@ -17,11 +17,14 @@ import {
   ADMIN_INTERACTION_COMPONENTS,
   ADMIN_UTIL_COMMANDS,
 } from "./commands/admin_utils";
+import { BINGO_COMMANDS } from "./commands/bingo";
 import { LEADERBOARD_COMMANDS } from "./commands/leaderboard";
+import { MATCH_COMMANDS } from "./commands/matches";
 import { PARTICIPANTS_COMMANDS } from "./commands/participants";
 import { POINTS_COMMANDS } from "./commands/points";
 import { REGISTRATIONS_COMMANDS } from "./commands/registrations";
 import { SPEEDRUN_COMMANDS } from "./commands/speedruns";
+import { STAGE_COMMANDS } from "./commands/stages";
 import { TEAM_BUTTON_INTERACTIONS, TEAMS_COMMANDS } from "./commands/teams";
 import { TOURNAMENT_COMMANDS } from "./commands/tournaments";
 import { USER_UTIL_COMMANDS } from "./commands/user_utils";
@@ -61,6 +64,13 @@ export async function startDiscordBot() {
   // END POINTS TEST
 
   if (discordGlobal.discordBotStarted) return;
+  if (!process.env.DISCORD_BOT_TOKEN) {
+    // Lets the website run (e.g. front-end development) without a bot.
+    console.warn(
+      "DISCORD_BOT_TOKEN is not set: the Discord bot is not started.",
+    );
+    return;
+  }
   discordGlobal.discordBotStarted = true;
 
   client.once(Events.ClientReady, (readyClient) => {
@@ -95,11 +105,14 @@ export async function startDiscordBot() {
     ...LEADERBOARD_COMMANDS,
     ...TEAMS_COMMANDS,
     ...POINTS_COMMANDS,
+    ...BINGO_COMMANDS,
     ...USER_UTIL_COMMANDS,
     ...TOURNAMENT_COMMANDS,
     ...ADMIN_UTIL_COMMANDS,
     ...REGISTRATIONS_COMMANDS,
     ...SPEEDRUN_COMMANDS,
+    ...STAGE_COMMANDS,
+    ...MATCH_COMMANDS,
   ];
   const command_map: { [key: string]: DiscordCommand } = commands.reduce(
     (acc, v) => ({ [v.name]: v, ...acc }),
@@ -114,7 +127,7 @@ export async function startDiscordBot() {
     component_interactions.reduce((acc, v) => ({ [v.name]: v, ...acc }), {});
 
   const rest = new REST({ version: "10" }).setToken(
-    process.env.DISCORD_APP_TOKEN!,
+    process.env.DISCORD_BOT_TOKEN!,
   );
   try {
     console.log("Started refreshing application (/) commands.");
@@ -240,5 +253,5 @@ export async function startDiscordBot() {
     }
   });
 
-  client.login(process.env.DISCORD_APP_TOKEN);
+  client.login(process.env.DISCORD_BOT_TOKEN);
 }
