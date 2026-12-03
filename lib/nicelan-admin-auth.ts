@@ -1,3 +1,4 @@
+import { isWebsiteAdmin } from "@/database/website-admins";
 import { cookies } from "next/headers";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -11,15 +12,6 @@ function requiredEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
-}
-
-export function getAdminAllowlist(): Set<string> {
-  return new Set(
-    (process.env.ICELAN_ADMIN_DISCORD_IDS ?? "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean),
-  );
 }
 
 function sign(payload: string): string {
@@ -38,7 +30,9 @@ export function makeAdminSession(discord_id: string): string {
   return `${payload}.${sign(payload)}`;
 }
 
-function verifyAdminSession(value: string | undefined): AdminSession | null {
+async function verifyAdminSession(
+  value: string | undefined,
+): Promise<AdminSession | null> {
   if (!value) return null;
   const [payload, signature, extra] = value.split(".");
   if (!payload || !signature || extra) return null;
@@ -50,27 +44,28 @@ function verifyAdminSession(value: string | undefined): AdminSession | null {
   )
     return null;
 
+  let session: AdminSession;
   try {
-    const session = JSON.parse(
+    session = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
     ) as AdminSession;
-    if (
-      typeof session.discord_id !== "string" ||
-      typeof session.expires_at !== "number" ||
-      session.expires_at <= Date.now() / 1000 ||
-      !getAdminAllowlist().has(session.discord_id)
-    ) {
-      return null;
-    }
-    return session;
   } catch {
     return null;
   }
+
+  if (
+    typeof session.discord_id !== "string" ||
+    typeof session.expires_at !== "number" ||
+    session.expires_at <= Date.now() / 1000
+  ) {
+    return null;
+  }
+  return (await isWebsiteAdmin(session.discord_id)) ? session : null;
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {
   const jar = await cookies();
-  return verifyAdminSession(jar.get(SESSION_COOKIE)?.value);
+  return await verifyAdminSession(jar.get(SESSION_COOKIE)?.value);
 }
 
 export function adminCookieOptions(maxAge: number) {
@@ -93,8 +88,8 @@ export function createOAuthState(): string {
   return randomBytes(32).toString("hex");
 }
 
-export function isAllowedAdmin(discord_id: string): boolean {
-  return getAdminAllowlist().has(discord_id);
+export async function isAllowedAdmin(discord_id: string): Promise<boolean> {
+  return isWebsiteAdmin(discord_id);
 }
 
 export function siteUrl(path: string): URL {

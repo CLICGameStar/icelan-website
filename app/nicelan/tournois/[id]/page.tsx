@@ -1,6 +1,10 @@
+import FfaAdminScores from "@/app/nicelan/_components/FfaAdminScores";
+import ManualRankingAdmin from "@/app/nicelan/_components/ManualRankingAdmin";
 import Bracket from "@/app/nicelan/_components/Bracket";
 import Standings from "@/app/nicelan/_components/Standings";
+import { getManualRanking } from "@/database/manual";
 import { getTournamentOverview, type TournamentOverview } from "@/database/overview";
+import { getAdminSession } from "@/lib/nicelan-admin-auth";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -26,7 +30,12 @@ export default async function TournoiPage({ params }: { params: Promise<{ id: st
     const { tournament, stages, registered, qualifiers, finalRanking } = await load((await params).id);
 
     if (stages[0]?.stage.type === "speedrun") redirect("/nicelan/speedruns");
-
+    const isAdmin = (await getAdminSession()) !== null;
+    const manualStage = stages.find(({ stage }) => stage.type === "manual");
+    const manualRanking =
+        isAdmin && manualStage && manualStage.stage.state !== "pending"
+            ? await getManualRanking(tournament.id)
+            : null;
     return (
         <>
             <div className="col-start-4 -col-end-1 self-end">
@@ -108,49 +117,64 @@ export default async function TournoiPage({ params }: { params: Promise<{ id: st
                                         <h3 className="text-2xl mb-2">
                                             {groupId > 0 ? `Lobby ${groupId}` : "Classement FFA"}
                                         </h3>
-                                        <div className="overflow-x-auto">
-                                            <table className="w-full min-w-max text-left text-xl">
-                                                <thead>
-                                                    <tr className="border-b-2 border-primary">
-                                                        <th scope="col" className="py-2 pr-6">Équipe</th>
-                                                        {Array.from({ length: matchCount }, (_, index) => (
-                                                            <th scope="col" key={index} className="px-4 py-2 text-right">
-                                                                Match {index + 1}
-                                                            </th>
-                                                        ))}
-                                                        <th scope="col" className="py-2 pl-4 text-right">Total</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {groupScores.map((s) => (
-                                                        <tr key={s.team_id} className="border-b border-primary/30">
-                                                            <th scope="row" className="py-2 pr-6 text-left font-normal">
-                                                                {s.placement ?? "-"}. {s.label}
-                                                                <div className="text-sm opacity-70">
-                                                                    {s.rounds_played}/{s.rounds_total} matchs
-                                                                </div>
-                                                            </th>
-                                                            {s.match_scores.map((score, index) => (
-                                                                <td key={index} className="px-4 py-2 text-right">
-                                                                    {score ?? "…"}
-                                                                </td>
+                                        {isAdmin ? (
+                                            <FfaAdminScores
+                                                tournamentId={tournament.id}
+                                                lobbyId={groupId}
+                                                entries={groupScores}
+                                            />
+                                        ) : (
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full min-w-max text-left text-xl">
+                                                    <thead>
+                                                        <tr className="border-b-2 border-primary">
+                                                            <th scope="col" className="py-2 pr-6">Équipe</th>
+                                                            {Array.from({ length: matchCount }, (_, index) => (
+                                                                <th scope="col" key={index} className="px-4 py-2 text-right">
+                                                                    Match {index + 1}
+                                                                </th>
                                                             ))}
-                                                            <td className="py-2 pl-4 text-right font-bold">
-                                                                {s.score ?? "…"}
-                                                            </td>
+                                                            <th scope="col" className="py-2 pl-4 text-right">Total</th>
                                                         </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
+                                                    </thead>
+                                                    <tbody>
+                                                        {groupScores.map((s) => (
+                                                            <tr key={s.team_id} className="border-b border-primary/30">
+                                                                <th scope="row" className="py-2 pr-6 text-left font-normal">
+                                                                    {s.placement ?? "-"}. {s.label}
+                                                                    <div className="text-sm opacity-70">
+                                                                        {s.rounds_played}/{s.rounds_total} matchs
+                                                                    </div>
+                                                                </th>
+                                                                {s.match_scores.map((score, index) => (
+                                                                    <td key={index} className="px-4 py-2 text-right">
+                                                                        {score ?? "…"}
+                                                                    </td>
+                                                                ))}
+                                                                <td className="py-2 pl-4 text-right font-bold">
+                                                                    {s.score ?? "…"}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
                                     </section>
                                 );
                             })
                         )}
-                        {stage.type === "manual" && stage.state !== "pending" && !finalRanking && (
-                            <p className="outline outline-primary shadow-(--shadow-3d-primary) p-(--gap-s) text-2xl">
-                                Le classement sera annoncé à la fin du tournoi.
-                            </p>
+                        {stage.type === "manual" && stage.state !== "pending" && (
+                            isAdmin && manualRanking ? (
+                                <ManualRankingAdmin
+                                    tournamentId={tournament.id}
+                                    initialEntries={manualRanking}
+                                />
+                            ) : !finalRanking ? (
+                                <p className="outline outline-primary shadow-(--shadow-3d-primary) p-(--gap-s) text-2xl">
+                                    Le classement sera annoncé à la fin du tournoi.
+                                </p>
+                            ) : null
                         )}
                     </div>
                 ))}

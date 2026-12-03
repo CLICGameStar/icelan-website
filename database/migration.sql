@@ -12,6 +12,12 @@ CREATE TABLE IF NOT EXISTS participants (
     points              INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS website_admins (
+    discord_id  TEXT PRIMARY KEY NOT NULL,
+    granted_by  TEXT NOT NULL,
+    granted_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS tournaments (
     id          INTEGER PRIMARY KEY,
     name        TEXT UNIQUE NOT NULL,

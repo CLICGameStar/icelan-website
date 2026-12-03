@@ -209,6 +209,7 @@ export async function setSpeedrunTime(
   time: number,
   replace = false,
   map_number?: number,
+  team_name?: string,
 ): Promise<SetTimeResult> {
   const conn = await openDatabase();
   return conn.transaction((): SetTimeResult => {
@@ -233,6 +234,12 @@ export async function setSpeedrunTime(
           ? "Ce speedrun est individuel : donne un seul participant."
           : `Ce speedrun se fait par équipes de ${team_size} : donne exactement ${team_size} participant·e·s différent·e·s.`,
       );
+    }
+    if (team_name !== undefined) {
+      team_name = team_name.trim();
+      if (team_size === 1 || team_name.length === 0 || team_name.length > 100) {
+        userError("Le nom d'équipe doit contenir entre 1 et 100 caractères.");
+      }
     }
 
     // Existing team(s) of these participants.
@@ -264,7 +271,19 @@ export async function setSpeedrunTime(
             .prepare<number, { username: string }>("SELECT username FROM participants WHERE id = ?")
             .get(pid)!.username,
       );
-      const name = team_size === 1 ? `${ids[0]}_${tournament_id}` : usernames.join(" + ");
+      const name =
+        team_size === 1
+          ? `${ids[0]}_${tournament_id}`
+          : team_name ?? usernames.join(" + ");
+      if (
+        conn
+          .prepare<[number, string], { id: number }>(
+            "SELECT id FROM teams WHERE tournament_id = ? AND name = ?",
+          )
+          .get(tournament_id, name)
+      ) {
+        userError("Une équipe de ce speedrun porte déjà ce nom.");
+      }
       team_id = conn
         .prepare(
           "INSERT INTO teams(name, creator, tournament_id, confirmed) VALUES(?, ?, ?, 1)",

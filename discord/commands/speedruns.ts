@@ -45,6 +45,14 @@ const speedrunOption = {
 const entryLine = (e: SpeedrunEntry, team_size: number) =>
   `${e.placement ?? "Incomplet"}. ${team_size === 1 ? `${e.label} | <@${e.members[0]?.discord_id}>` : `**${e.label}** (${e.members.map((m) => `<@${m.discord_id}>`).join(" ")})`} - \`${formatTime(e.time)}\`${e.map_count > 1 ? ` (${e.maps_completed}/${e.map_count} cartes)` : ""}`;
 
+const speedrunInfoEntryLine = (e: SpeedrunEntry, team_size: number) => {
+  const displayName =
+    team_size === 1 ? `<@${e.members[0]?.discord_id}>` : `**${e.label}**`;
+  const mapProgress =
+    e.map_count > 1 ? ` (${e.maps_completed}/${e.map_count} cartes)` : "";
+  return `${e.placement ?? "Incomplet"}. ${displayName} - \`${formatTime(e.time)}\`${mapProgress}`;
+};
+
 const stateLabel = (t: Tournament) => (t.state === "finished" ? "Terminé" : "En cours");
 
 const LIST_SPEEDRUNS: DiscordCommand = {
@@ -98,7 +106,7 @@ const SPEEDRUN_INFO: DiscordCommand = {
         `### Classement\n` +
         (results.length === 0
           ? "Aucun temps pour le moment."
-          : results.slice(0, 10).map((e) => entryLine(e, speedrun.team_size)).join("\n") +
+          : results.slice(0, 10).map((e) => speedrunInfoEntryLine(e, speedrun.team_size)).join("\n") +
             (results.length > 10 ? `\n… et ${results.length - 10} autres (\`/speedrun_data\`).` : "")),
     );
   },
@@ -309,13 +317,13 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
 
 const REMOVE_SPEEDRUN_TIME: DiscordCommand = {
   name: "remove_speedrun_time",
-  description: "[ADMIN] Retire un participant ou une équipe d'un speedrun (erreur)",
+  description: "[ADMIN] Retire un temps; pour une équipe, sélectionne un de ses membres",
   defaultMemberPermissions: PermissionFlagsBits.Administrator,
   options: [
     speedrunOption,
     {
       name: "participant",
-      description: "N'importe quel membre de l'équipe à retirer",
+      description: "Pour retirer une équipe, sélectionne n'importe lequel de ses membres",
       type: ApplicationCommandOptionType.User,
       required: true,
     },

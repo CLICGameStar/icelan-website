@@ -28,6 +28,7 @@ import { STAGE_COMMANDS } from "./commands/stages";
 import { TEAM_BUTTON_INTERACTIONS, TEAMS_COMMANDS } from "./commands/teams";
 import { TOURNAMENT_COMMANDS } from "./commands/tournaments";
 import { USER_UTIL_COMMANDS } from "./commands/user_utils";
+import { WEBSITE_ADMIN_COMMANDS } from "./commands/website_admin";
 import type { BotError } from "./error";
 import { logToDiscord } from "./logging";
 
@@ -113,6 +114,7 @@ export async function startDiscordBot() {
     ...SPEEDRUN_COMMANDS,
     ...STAGE_COMMANDS,
     ...MATCH_COMMANDS,
+    ...WEBSITE_ADMIN_COMMANDS,
   ];
   const command_map: { [key: string]: DiscordCommand } = commands.reduce(
     (acc, v) => ({ [v.name]: v, ...acc }),

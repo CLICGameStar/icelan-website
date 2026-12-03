@@ -56,8 +56,8 @@ export async function GET(request: NextRequest) {
   if (!userResponse.ok || !user.id) {
     return NextResponse.json({ error: "Unable to verify Discord account." }, { status: 502 });
   }
-  if (!isAllowedAdmin(user.id)) {
-    return NextResponse.json({ error: "This Discord account is not authorized to administer bingo." }, { status: 403 });
+  if (!(await isAllowedAdmin(user.id))) {
+    return NextResponse.json({ error: "This Discord account is not authorized to administer the site." }, { status: 403 });
   }
 
   const response = NextResponse.redirect(siteUrl("/nicelan/admin"));

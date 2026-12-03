@@ -14,7 +14,11 @@
 
 - `/create_speedrun name:<nom> team_size:<taille>` (taille par défaut : 1).
 - `/set_speedrun_time speedrun:<nom> participant:@personne temps:<temps>`; mentionnez les membres dans `equipiers` pour une équipe. Le meilleur temps est gardé; `remplacer:true` force la correction.
-- `/remove_speedrun_time speedrun:<nom> participant:@personne` retire un temps. `/speedrun_info` est public; `/speedrun_data` affiche tout le classement aux admins.
+- `/remove_speedrun_time speedrun:<nom> participant:@personne` retire un temps; pour une équipe, sélectionnez n'importe lequel de ses membres pour retirer l'équipe entière. `/speedrun_info` est public; `/speedrun_data` affiche tout le classement aux admins.
+
+## Administration du site
+
+- `/website_admin_access action:Activer mon accès` donne à l'admin Discord connecté l'accès admin au site via OAuth. `action:Retirer mon accès` le révoque. Les accès sont conservés dans la base de données; `ICELAN_ADMIN_DISCORD_IDS` n'est plus utilisé.
 
 ## Points bonus et bingo
 

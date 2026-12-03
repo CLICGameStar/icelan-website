@@ -1,5 +1,6 @@
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import { getAdminSession } from "@/lib/nicelan-admin-auth";
 import AutoRefresh from "./_components/AutoRefresh";
 import "./nicelan.css";
 
@@ -12,6 +13,8 @@ export default async function NicelanLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const adminSession = await getAdminSession();
+
   return (
     <html lang="fr">
       <body className={`min-h-screen w-screen ${inter.className} antialiased`}>
@@ -34,13 +37,22 @@ export default async function NicelanLayout({
             <Link href="/">
               <h3>Site Web</h3>
             </Link>
-            <Link
-              href="/nicelan/admin"
-              className="absolute bottom-1 left-2 text-xs"
-              style={{ color: "#0a0a0a" }}
-            >
-              admin bingo
-            </Link>
+            <div className="absolute bottom-1 left-2 right-2 flex items-center justify-between gap-2 text-xs">
+              <Link href="/nicelan/admin" style={{ color: "#0a0a0a" }}>
+                Bingo
+              </Link>
+              {adminSession ? (
+                <form action="/api/nicelan/admin/auth/logout" method="post">
+                  <button type="submit" style={{ color: "#0a0a0a" }}>
+                    Déconnexion
+                  </button>
+                </form>
+              ) : (
+                <a href="/api/nicelan/admin/auth/login" style={{ color: "#0a0a0a" }}>
+                  Connexion
+                </a>
+              )}
+            </div>
           </div>
           {children}
           <AutoRefresh />

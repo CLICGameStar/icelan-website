@@ -23,7 +23,7 @@ export default async function BingoAdminPage() {
           </>
         ) : (
           <div className="p-6">
-            <p className="mb-4 text-xl">Connectez-vous avec un compte Discord autorisé pour gérer les défis et les cartes bingo.</p>
+            <p className="mb-4 text-xl">Connectez-vous avec un compte Discord autorisé pour gérer le bingo, les scores des tournois et les temps des speedruns.</p>
             <a href="/api/nicelan/admin/auth/login" className="inline-block border border-primary px-4 py-3 font-bold">
               Connexion Discord
             </a>

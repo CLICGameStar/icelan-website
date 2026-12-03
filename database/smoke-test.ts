@@ -30,11 +30,23 @@ import { confirmTeam, findTeamInTournament } from "./teams";
 import { register } from "./registrations";
 import { insertTournament } from "./tournaments";
 import { formatTime, parseTime } from "./time";
+import {
+  grantWebsiteAdmin,
+  isWebsiteAdmin,
+  revokeWebsiteAdmin,
+} from "./website-admins";
 
 const userMessage = (re: RegExp) => (e: any) => re.test(e.message ?? "");
 
 async function main() {
   const conn = await openDatabase();
+
+  assert.equal(await isWebsiteAdmin("admin-discord-id"), false);
+  assert.equal(await grantWebsiteAdmin("admin-discord-id", "grantor-id"), true);
+  assert.equal(await isWebsiteAdmin("admin-discord-id"), true);
+  assert.equal(await grantWebsiteAdmin("admin-discord-id", "grantor-id"), false);
+  assert.equal(await revokeWebsiteAdmin("admin-discord-id"), true);
+  assert.equal(await isWebsiteAdmin("admin-discord-id"), false);
 
   // --- time helpers
   assert.equal(parseTime("1:23.456"), 83.456);
@@ -160,6 +172,20 @@ async function main() {
   assert.deepEqual(sr.map((r) => [r.label, r.members.length, r.placement]), [["p02 + p03", 2, 1], ["p00 + p01", 2, 2]]);
   await endTournament(teamSr);
   assert.deepEqual(ranksOf(teamSr), [0, 1]);
+
+  const namedTeamSr = await createSpeedrun("peak-named", "role-sr-named", 2, 2);
+  await setSpeedrunTime(namedTeamSr, [pids[4], pids[5]], 220, false, 1, " Les Grimpeurs ");
+  await setSpeedrunTime(namedTeamSr, [pids[4], pids[5]], 230, false, 2);
+  assert.equal((await getSpeedrunResults(namedTeamSr))[0].label, "Les Grimpeurs");
+  await assert.rejects(
+    () => setSpeedrunTime(namedTeamSr, [pids[6], pids[7]], 230, false, 1, "Les Grimpeurs"),
+    userMessage(/porte déjà ce nom/),
+  );
+  assert.deepEqual(
+    (await removeSpeedrunTime(namedTeamSr, pids[5]))?.map((member) => member.participant_id).sort(),
+    [pids[4], pids[5]].sort(),
+  );
+  assert.deepEqual(await getSpeedrunResults(namedTeamSr), []);
 
   const multiMapSr = await createSpeedrun("multi-map", "role-sr3", 1, 2);
   await setSpeedrunTime(multiMapSr, [pids[0]], 50, false, 1);
