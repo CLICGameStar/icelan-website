@@ -3,6 +3,7 @@ import {
   createSpeedrun,
   getSpeedruns,
   getSpeedrunResults,
+  getSpeedrunMapCount,
   removeSpeedrunTime,
   setSpeedrunTime,
   type SpeedrunEntry,
@@ -42,7 +43,7 @@ const speedrunOption = {
 } as const;
 
 const entryLine = (e: SpeedrunEntry, team_size: number) =>
-  `${e.placement}. ${team_size === 1 ? `${e.label} | <@${e.members[0]?.discord_id}>` : `**${e.label}** (${e.members.map((m) => `<@${m.discord_id}>`).join(" ")})`} - \`${formatTime(e.time)}\``;
+  `${e.placement ?? "Incomplet"}. ${team_size === 1 ? `${e.label} | <@${e.members[0]?.discord_id}>` : `**${e.label}** (${e.members.map((m) => `<@${m.discord_id}>`).join(" ")})`} - \`${formatTime(e.time)}\`${e.map_count > 1 ? ` (${e.maps_completed}/${e.map_count} cartes)` : ""}`;
 
 const stateLabel = (t: Tournament) => (t.state === "finished" ? "Terminé" : "En cours");
 
@@ -54,12 +55,17 @@ const LIST_SPEEDRUNS: DiscordCommand = {
     const speedruns = await getSpeedruns();
     const lines = await Promise.all(
       speedruns.map(async (s) => {
-        const results = await getSpeedrunResults(s.id);
+        const [results, mapCount] = await Promise.all([
+          getSpeedrunResults(s.id),
+          getSpeedrunMapCount(s.id),
+        ]);
+        const record = results.find((result) => result.placement !== null);
         return (
           `- \`${s.name}\` | ${stateLabel(s)}` +
           ` | ${s.team_size === 1 ? "solo" : `équipes de ${s.team_size}`}` +
+          (mapCount > 1 ? ` | ${mapCount} cartes` : "") +
           ` | ${results.length} temps` +
-          (results.length > 0 ? ` | record : ${formatTime(results[0].time)}` : "")
+          (record ? ` | record : ${formatTime(record.time)}` : "")
         );
       }),
     );
@@ -78,14 +84,17 @@ const SPEEDRUN_INFO: DiscordCommand = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
     const results = await getSpeedrunResults(speedrun.id);
+    const mapCount = await getSpeedrunMapCount(speedrun.id);
+    const record = results.find((result) => result.placement !== null);
     await replyChunked(
       interaction,
       `## Infos sur le speedrun <@&${speedrun.role_id}>\n` +
         `- \`nom\`: ${speedrun.name}\n` +
         `- \`statut\`: ${stateLabel(speedrun)}\n` +
         `- \`format\`: ${speedrun.team_size === 1 ? "solo" : `équipes de ${speedrun.team_size}`}\n` +
+        (mapCount > 1 ? `- \`cartes\`: ${mapCount}\n` : "") +
         `- \`temps enregistrés\`: ${results.length}\n` +
-        (results.length > 0 ? `- \`record\`: ${formatTime(results[0].time)}\n` : "") +
+        (record ? `- \`record\`: ${formatTime(record.time)}\n` : "") +
         `### Classement\n` +
         (results.length === 0
           ? "Aucun temps pour le moment."
@@ -134,11 +143,19 @@ const CREATE_SPEEDRUN: DiscordCommand = {
       min_value: 1,
       max_value: 10,
     },
+    {
+      name: "cartes",
+      description: "Nombre de cartes (1 par défaut)",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+    },
   ],
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const name = interaction.options.getString("name")!.trim().toLowerCase();
     const team_size = interaction.options.getInteger("team_size") ?? 1;
+    const map_count = interaction.options.getInteger("cartes") ?? 1;
     if (await getTournamentFromName(name)) {
       throwError({
         type: "invalid_data",
@@ -151,10 +168,11 @@ const CREATE_SPEEDRUN: DiscordCommand = {
       (await interaction.guild!.roles.fetch()).find((r) => r.name === name)?.id ??
       (await interaction.guild!.roles.create({ name })).id;
 
-    await createSpeedrun(name, role_id, team_size);
+    await createSpeedrun(name, role_id, team_size, map_count);
     await interaction.editReply({
       content:
-        `Speedrun \`${name}\` créé (${team_size === 1 ? "solo" : `équipes de ${team_size}`}). ` +
+        `Speedrun \`${name}\` créé (${team_size === 1 ? "solo" : `équipes de ${team_size}`}` +
+        `${map_count > 1 ? `, ${map_count} cartes` : ""}). ` +
         `Enregistre des temps avec \`/set_speedrun_time\`, termine-le avec \`/end_tournament\`.`,
     });
   },
@@ -183,6 +201,13 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
       required: true,
     },
     {
+      name: "carte",
+      description: "Carte du temps (obligatoire pour un speedrun multi-cartes)",
+      type: ApplicationCommandOptionType.Integer,
+      required: false,
+      min_value: 1,
+    },
+    {
       name: "equipiers",
       description: "Speedrun en équipe : mentionne les autres membres (@a @b)",
       type: ApplicationCommandOptionType.String,
@@ -204,6 +229,7 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
+    const map_number = interaction.options.getInteger("carte") ?? undefined;
     const timeInput = interaction.options.getString("temps")!;
     const time = parseTime(timeInput);
     if (time === null) {
@@ -234,6 +260,7 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
       participants.map((p) => p.id),
       time,
       interaction.options.getBoolean("remplacer") ?? false,
+      map_number,
     );
     const names = participants.map((p) => p.username).join(" + ");
 
@@ -247,13 +274,13 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
     // Audit trail + visible confirmation for the participants. Never blocks the command.
     try {
       await logToDiscord(
-        `[speedrun \`${speedrun.name}\`] <@${interaction.user.id}> a mis \`${formatTime(time)}\` à ${participants.map((p) => `<@${p.discord_id}>`).join(" ")}` +
+        `[speedrun \`${speedrun.name}\`${map_number ? ` · carte ${map_number}` : ""}] <@${interaction.user.id}> a mis \`${formatTime(time)}\` à ${participants.map((p) => `<@${p.discord_id}>`).join(" ")}` +
           (result.previous !== null ? ` (avant : \`${formatTime(result.previous)}\`)` : "") +
           (proof ? ` - preuve : ${proof}` : ""),
       );
       await notify(
         participants.map((p) => p.id),
-        `Votre temps pour le speedrun \`${speedrun.name}\` est enregistré : \`${formatTime(time)}\`.`,
+        `Votre temps pour le speedrun \`${speedrun.name}\`${map_number ? ` (carte ${map_number})` : ""} est enregistré : \`${formatTime(time)}\`.`,
       );
     } catch (e) {
       console.log(e);
@@ -269,8 +296,13 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
 
     const results = await getSpeedrunResults(speedrun.id);
     const place = results.find((r) => r.team_id === result.team_id)?.placement;
+    const entry = results.find((r) => r.team_id === result.team_id);
     await interaction.editReply({
-      content: `Temps enregistré : **${names}** - \`${formatTime(time)}\` (place ${place}/${results.length}).`,
+      content:
+        `Temps enregistré : **${names}** - \`${formatTime(time)}\` ` +
+        (entry && entry.map_count > 1
+          ? `(${entry.maps_completed}/${entry.map_count} cartes, ${place === null ? "classement provisoire" : `place ${place}/${results.length}`}).`
+          : `(place ${place}/${results.length}).`),
     });
   },
 };

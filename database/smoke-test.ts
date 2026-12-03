@@ -161,6 +161,29 @@ async function main() {
   await endTournament(teamSr);
   assert.deepEqual(ranksOf(teamSr), [0, 1]);
 
+  const multiMapSr = await createSpeedrun("multi-map", "role-sr3", 1, 2);
+  await setSpeedrunTime(multiMapSr, [pids[0]], 50, false, 1);
+  await setSpeedrunTime(multiMapSr, [pids[1]], 80, false, 1);
+  await setSpeedrunTime(multiMapSr, [pids[0]], 100, false, 2);
+  const partialResults = await getSpeedrunResults(multiMapSr);
+  assert.deepEqual(
+    partialResults.map((r) => [r.label, r.time, r.map_times, r.maps_completed, r.placement]),
+    [["p00", 150, [50, 100], 2, 1], ["p01", 80, [80, null], 1, null]],
+  );
+  await assert.rejects(() => endTournament(multiMapSr), userMessage(/manque des temps/));
+  await setSpeedrunTime(multiMapSr, [pids[1]], 20, false, 2);
+  const multiMapResults = await getSpeedrunResults(multiMapSr);
+  assert.deepEqual(
+    multiMapResults.map((r) => [r.label, r.time, r.map_times, r.placement]),
+    [["p01", 100, [80, 20], 1], ["p00", 150, [50, 100], 2]],
+  );
+  assert.deepEqual(
+    (await endTournament(multiMapSr)).map((r) => [r.label, r.rank]),
+    [["p01", 0], ["p00", 1]],
+  );
+  assert.equal((await removeSpeedrunTime(multiMapSr, pids[0]))?.length, 1);
+  assert.deepEqual((await getSpeedrunResults(multiMapSr)).map((r) => r.label), ["p01"]);
+
   // === 3. every format, many sizes
   const expectations: Record<string, number[]> = {
     "single_elimination-5": [0, 1, 2, 3, 4],

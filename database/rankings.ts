@@ -261,13 +261,28 @@ export function manualRanksSync(conn: Database, stage_id: number): FinalRank[] {
 }
 
 export function speedrunRanksSync(conn: Database, stage_id: number): FinalRank[] {
-  const rows = conn
-    .prepare<number, { team_id: number; score: number }>(
-      `SELECT ms.team_id, ms.score FROM match_slots ms JOIN matches m ON m.id = ms.match_id
-       WHERE m.stage_id = ? AND ms.score IS NOT NULL ORDER BY ms.score ASC, ms.slot ASC`,
+  const tournament = conn
+    .prepare<number, { tournament_id: number }>("SELECT tournament_id FROM stages WHERE id = ?")
+    .get(stage_id);
+  if (!tournament) incomplete("Ce speedrun n'existe pas.");
+  const mapCount = conn
+    .prepare<number, { count: number }>(
+      "SELECT COUNT(*) AS count FROM stages WHERE tournament_id = ? AND type = 'speedrun'",
     )
-    .all(stage_id);
+    .get(tournament.tournament_id)!.count;
+  const rows = conn
+    .prepare<number, { team_id: number; score: number; maps_completed: number }>(
+      `SELECT ms.team_id, SUM(ms.score) AS score, COUNT(DISTINCT m.stage_id) AS maps_completed
+       FROM match_slots ms JOIN matches m ON m.id = ms.match_id
+       JOIN stages s ON s.id = m.stage_id
+       WHERE s.tournament_id = ? AND s.type = 'speedrun' AND ms.score IS NOT NULL
+       GROUP BY ms.team_id ORDER BY score ASC, ms.team_id ASC`,
+    )
+    .all(tournament.tournament_id);
   if (rows.length === 0) incomplete("Aucun temps enregistré pour ce speedrun.");
+  if (rows.some((row) => row.maps_completed !== mapCount)) {
+    incomplete("Il manque des temps pour une ou plusieurs cartes de ce speedrun.");
+  }
   const ranks = competitionRanks(rows, (a, b) => a.score === b.score);
   return rows.map((r, i) => ({ team_id: r.team_id, rank: ranks[i] }));
 }

@@ -348,6 +348,14 @@ INSERT OR IGNORE INTO stage_rankings(stage_id, team_id, rank)
 INSERT OR IGNORE INTO tournaments(name, role_id, team_size, state) VALUES ('seed-trackmania', 'seed-role-seed-trackmania', 1, 'started');
 INSERT OR IGNORE INTO stages(tournament_id, position, name, type, state)
     SELECT id, 0, 'Speedrun', 'speedrun', 'running' FROM tournaments WHERE name = 'seed-trackmania';
+UPDATE stages SET name = 'Carte 1'
+    WHERE tournament_id = (SELECT id FROM tournaments WHERE name = 'seed-trackmania')
+        AND position = 0 AND type = 'speedrun';
+INSERT OR IGNORE INTO stages(tournament_id, position, name, type, state)
+    SELECT t.id, maps.position, 'Carte ' || (maps.position + 1), 'speedrun', 'running'
+    FROM tournaments t
+    CROSS JOIN (SELECT 1 AS position UNION ALL SELECT 2 UNION ALL SELECT 3) maps
+    WHERE t.name = 'seed-trackmania';
 INSERT INTO matches(stage_id, round, bracket)
     SELECT s.id, 0, 'main' FROM stages s JOIN tournaments t ON t.id = s.tournament_id
     WHERE t.name = 'seed-trackmania' AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.stage_id = s.id);
@@ -363,7 +371,7 @@ INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, sc
     SELECT m.id, 0, tm.id, 0, 1, 52.318 FROM matches m
         JOIN stages s ON s.id = m.stage_id JOIN tournaments t ON t.id = s.tournament_id
         JOIN teams tm ON tm.tournament_id = t.id AND tm.name = (SELECT p.id || '_' || t.id FROM participants p WHERE p.username = 'quinn')
-    WHERE t.name = 'seed-trackmania';
+    WHERE t.name = 'seed-trackmania' AND s.position = 0;
 INSERT OR IGNORE INTO teams(name, creator, tournament_id, confirmed)
     SELECT p.id || '_' || t.id, p.id, t.id, 1 FROM tournaments t, participants p
     WHERE t.name = 'seed-trackmania' AND p.username IN ('rose');
@@ -376,7 +384,7 @@ INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, sc
     SELECT m.id, 1, tm.id, 0, 2, 53.07 FROM matches m
         JOIN stages s ON s.id = m.stage_id JOIN tournaments t ON t.id = s.tournament_id
         JOIN teams tm ON tm.tournament_id = t.id AND tm.name = (SELECT p.id || '_' || t.id FROM participants p WHERE p.username = 'rose')
-    WHERE t.name = 'seed-trackmania';
+    WHERE t.name = 'seed-trackmania' AND s.position = 0;
 INSERT OR IGNORE INTO teams(name, creator, tournament_id, confirmed)
     SELECT p.id || '_' || t.id, p.id, t.id, 1 FROM tournaments t, participants p
     WHERE t.name = 'seed-trackmania' AND p.username IN ('sam');
@@ -389,7 +397,7 @@ INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, sc
     SELECT m.id, 2, tm.id, 0, 3, 55.9 FROM matches m
         JOIN stages s ON s.id = m.stage_id JOIN tournaments t ON t.id = s.tournament_id
         JOIN teams tm ON tm.tournament_id = t.id AND tm.name = (SELECT p.id || '_' || t.id FROM participants p WHERE p.username = 'sam')
-    WHERE t.name = 'seed-trackmania';
+    WHERE t.name = 'seed-trackmania' AND s.position = 0;
 INSERT OR IGNORE INTO teams(name, creator, tournament_id, confirmed)
     SELECT p.id || '_' || t.id, p.id, t.id, 1 FROM tournaments t, participants p
     WHERE t.name = 'seed-trackmania' AND p.username IN ('tina');
@@ -402,7 +410,7 @@ INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, sc
     SELECT m.id, 3, tm.id, 0, 4, 61.44 FROM matches m
         JOIN stages s ON s.id = m.stage_id JOIN tournaments t ON t.id = s.tournament_id
         JOIN teams tm ON tm.tournament_id = t.id AND tm.name = (SELECT p.id || '_' || t.id FROM participants p WHERE p.username = 'tina')
-    WHERE t.name = 'seed-trackmania';
+    WHERE t.name = 'seed-trackmania' AND s.position = 0;
 INSERT OR IGNORE INTO teams(name, creator, tournament_id, confirmed)
     SELECT p.id || '_' || t.id, p.id, t.id, 1 FROM tournaments t, participants p
     WHERE t.name = 'seed-trackmania' AND p.username IN ('uma');
@@ -415,7 +423,24 @@ INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, sc
     SELECT m.id, 4, tm.id, 0, 5, 75.0 FROM matches m
         JOIN stages s ON s.id = m.stage_id JOIN tournaments t ON t.id = s.tournament_id
         JOIN teams tm ON tm.tournament_id = t.id AND tm.name = (SELECT p.id || '_' || t.id FROM participants p WHERE p.username = 'uma')
-    WHERE t.name = 'seed-trackmania';
+    WHERE t.name = 'seed-trackmania' AND s.position = 0;
+WITH map_times(position, username, score) AS (VALUES
+    (1, 'quinn', 48.5), (1, 'rose', 54.2), (1, 'sam', 53.1), (1, 'tina', 59.1), (1, 'uma', 72.0),
+    (2, 'quinn', 54.0), (2, 'rose', 51.0), (2, 'sam', 50.0), (2, 'tina', 61.0), (2, 'uma', 74.0),
+    (3, 'quinn', 62.0), (3, 'rose', 48.0), (3, 'sam', 58.0), (3, 'tina', 57.0), (3, 'uma', 70.0)
+), ranked_times AS (
+    SELECT position, username, score,
+        RANK() OVER (PARTITION BY position ORDER BY score) AS placement
+    FROM map_times
+)
+INSERT OR IGNORE INTO match_slots(match_id, slot, team_id, is_bye, placement, score)
+    SELECT m.id, p.id, tm.id, 0, ranked_times.placement, ranked_times.score
+    FROM ranked_times
+        JOIN tournaments t ON t.name = 'seed-trackmania'
+        JOIN stages s ON s.tournament_id = t.id AND s.position = ranked_times.position
+        JOIN matches m ON m.stage_id = s.id
+        JOIN participants p ON p.username = ranked_times.username
+        JOIN teams tm ON tm.tournament_id = t.id AND tm.name = p.id || '_' || t.id;
 
 -- Speedrun seed-peak
 INSERT OR IGNORE INTO tournaments(name, role_id, team_size, state) VALUES ('seed-peak', 'seed-role-seed-peak', 2, 'started');

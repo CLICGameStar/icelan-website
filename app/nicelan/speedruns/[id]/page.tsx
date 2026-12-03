@@ -1,4 +1,4 @@
-import { getSpeedrunResults, getSpeedruns } from "@/database/speedrun";
+import { getSpeedrunMapCount, getSpeedrunResults, getSpeedruns } from "@/database/speedrun";
 import { formatTime } from "@/database/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,7 +11,10 @@ export default async function SpeedrunPage({ params }: { params: Promise<{ id: s
 
     const speedrun = (await getSpeedruns()).find((item) => item.id === id);
     if (!speedrun) notFound();
-    const results = await getSpeedrunResults(speedrun.id);
+    const [results, mapCount] = await Promise.all([
+        getSpeedrunResults(speedrun.id),
+        getSpeedrunMapCount(speedrun.id),
+    ]);
 
     return (
         <>
@@ -22,23 +25,48 @@ export default async function SpeedrunPage({ params }: { params: Promise<{ id: s
                 <p>
                     {speedrun.state === "finished" ? "Terminé" : "En cours"} ·{" "}
                     {speedrun.team_size === 1 ? "solo" : `équipes de ${speedrun.team_size}`}
+                    {mapCount > 1 ? ` · ${mapCount} cartes` : ""}
                 </p>
                 {results.length === 0 ? (
                     <p className="text-2xl">Aucun temps pour le moment.</p>
                 ) : (
-                    <ol className="max-w-3xl text-xl">
-                        {results.map((result) => (
-                            <li
-                                key={result.team_id}
-                                className="flex justify-between gap-4 border-b border-primary/40 py-2"
-                            >
-                                <span>
-                                    {result.placement}. {result.label}
-                                </span>
-                                <span className="shrink-0 font-bold">{formatTime(result.time)}</span>
-                            </li>
-                        ))}
-                    </ol>
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-max text-left text-xl">
+                            <thead>
+                                <tr className="border-b-2 border-primary">
+                                    <th scope="col" className="py-2 pr-6">Participant·e / équipe</th>
+                                    {Array.from({ length: mapCount }, (_, index) => (
+                                        <th scope="col" key={index} className="px-4 py-2 text-right">
+                                            Carte {index + 1}
+                                        </th>
+                                    ))}
+                                    <th scope="col" className="py-2 pl-4 text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {results.map((result) => (
+                                    <tr key={result.team_id} className="border-b border-primary/30">
+                                        <th scope="row" className="py-2 pr-6 text-left font-normal">
+                                            {result.placement ?? "—"}. {result.label}
+                                            {mapCount > 1 && (
+                                                <div className="text-sm opacity-70">
+                                                    {result.maps_completed}/{result.map_count} cartes
+                                                </div>
+                                            )}
+                                        </th>
+                                        {result.map_times.map((time, index) => (
+                                            <td key={index} className="px-4 py-2 text-right">
+                                                {time === null ? "…" : formatTime(time)}
+                                            </td>
+                                        ))}
+                                        <td className="py-2 pl-4 text-right font-bold">
+                                            {formatTime(result.time)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
                 <Link
                     href="/nicelan/speedruns"

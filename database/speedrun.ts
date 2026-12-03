@@ -7,11 +7,10 @@ import { competitionRanks } from "./results";
 import { type Tournament } from "./tournaments";
 
 /*
- * A speedrun is a tournament with a single `speedrun` stage, created by an admin (it is created as
- * 'started', so nobody can register). `team_size` > 1 for team speedruns (e.g. Peak). Its stage has one
- * match whose slots are the teams that have a time: `match_slots.score` = best time in seconds, lower
- * is better. Teams are created by admins when they enter a time. The ranking is official once the
- * admin runs `/end_tournament` (which gives the points); times and ranking are public before that.
+ * A speedrun is a tournament with one `speedrun` stage per map, created by an admin (it is created
+ * as 'started', so nobody can register). `team_size` > 1 for team speedruns (e.g. Peak). Each stage
+ * has one match whose slots are the teams that have a time for that map. The final ranking uses the
+ * sum of a team's map times; every team must have a time on every map before the speedrun can end.
  */
 
 export async function getSpeedruns(): Promise<Tournament[]> {
@@ -31,22 +30,28 @@ export async function createSpeedrun(
   name: string,
   role_id: string,
   team_size = 1,
+  map_count = 1,
 ): Promise<number> {
   const conn = await openDatabase();
   return conn.transaction(() => {
+    if (!Number.isSafeInteger(map_count) || map_count < 1) {
+      userError("Un speedrun doit comporter au moins une carte.");
+    }
     const tournament_id = conn
       .prepare(
         "INSERT INTO tournaments(name, role_id, team_size, state) VALUES(?, ?, ?, 'started')",
       )
       .run(name.trim().toLowerCase(), role_id, team_size).lastInsertRowid as number;
-    const stage_id = conn
-      .prepare(
-        "INSERT INTO stages(tournament_id, position, name, type, state) VALUES(?, 0, 'Speedrun', 'speedrun', 'running')",
-      )
-      .run(tournament_id).lastInsertRowid as number;
-    conn
-      .prepare("INSERT INTO matches(stage_id, round, bracket) VALUES(?, 0, 'main')")
-      .run(stage_id);
+    for (let map = 1; map <= map_count; map++) {
+      const stage_id = conn
+        .prepare(
+          "INSERT INTO stages(tournament_id, position, name, type, state) VALUES(?, ?, ?, 'speedrun', 'running')",
+        )
+        .run(tournament_id, map - 1, `Carte ${map}`).lastInsertRowid as number;
+      conn
+        .prepare("INSERT INTO matches(stage_id, round, bracket) VALUES(?, 0, 'main')")
+        .run(stage_id);
+    }
     return tournament_id;
   })();
 }
@@ -55,12 +60,16 @@ function userError(message: string): never {
   throwError({ type: "invalid_data", source: "user", message });
 }
 
-function getSpeedrunParts(conn: Database, tournament_id: number) {
-  const stage = conn
+function getSpeedrunParts(conn: Database, tournament_id: number, map_number = 1) {
+  const stages = conn
     .prepare<number, DBStage>(
-      "SELECT * FROM stages WHERE tournament_id = ? AND type = 'speedrun'",
+      "SELECT * FROM stages WHERE tournament_id = ? AND type = 'speedrun' ORDER BY position",
     )
-    .get(tournament_id);
+    .all(tournament_id);
+  if (!Number.isInteger(map_number) || map_number < 1 || map_number > stages.length) {
+    userError(`Ce speedrun comporte ${stages.length} carte(s). Choisis une carte valide.`);
+  }
+  const stage = stages[map_number - 1];
   const match = stage
     ? conn
         .prepare<number, { id: number }>("SELECT id FROM matches WHERE stage_id = ?")
@@ -70,6 +79,16 @@ function getSpeedrunParts(conn: Database, tournament_id: number) {
   return { stage, match_id: match.id };
 }
 
+export async function getSpeedrunMapCount(tournament_id: number): Promise<number> {
+  const result = (await openDatabase())
+    .prepare<number, { count: number }>(
+      "SELECT COUNT(*) AS count FROM stages WHERE tournament_id = ? AND type = 'speedrun'",
+    )
+    .get(tournament_id);
+  if (!result || result.count === 0) userError("Ce n'est pas un speedrun.");
+  return result.count;
+}
+
 export type SpeedrunMember = { participant_id: number; username: string; discord_id: string };
 
 export type SpeedrunEntry = {
@@ -77,42 +96,85 @@ export type SpeedrunEntry = {
   /** username for solo speedruns, team name otherwise */
   label: string;
   members: SpeedrunMember[];
-  /** seconds */
+  /** Sum of recorded map times, in seconds. */
   time: number;
-  /** 1-based, ties share a placement */
-  placement: number;
+  map_times: (number | null)[];
+  maps_completed: number;
+  map_count: number;
+  /** 1-based, ties share a placement; null until every map has a time. */
+  placement: number | null;
 };
 
 export async function getSpeedrunResults(tournament_id: number): Promise<SpeedrunEntry[]> {
   const conn = await openDatabase();
-  const { match_id } = getSpeedrunParts(conn, tournament_id);
+  const stages = conn
+    .prepare<number, DBStage>(
+      "SELECT * FROM stages WHERE tournament_id = ? AND type = 'speedrun' ORDER BY position",
+    )
+    .all(tournament_id);
+  if (stages.length === 0) userError("Ce n'est pas un speedrun.");
   const team_size = conn
     .prepare<number, { team_size: number }>("SELECT team_size FROM tournaments WHERE id = ?")
     .get(tournament_id)!.team_size;
 
-  const slots = conn
-    .prepare<number, { team_id: number; name: string; time: number }>(
-      `SELECT ms.team_id AS team_id, t.name AS name, ms.score AS time
-       FROM match_slots ms JOIN teams t ON t.id = ms.team_id
-       WHERE ms.match_id = ? AND ms.score IS NOT NULL
-       ORDER BY ms.score ASC, ms.slot ASC`,
-    )
-    .all(match_id);
+  const timesByTeam = new Map<
+    number,
+    { name: string; time: number; map_times: (number | null)[]; maps_completed: number }
+  >();
+  const getSlots = conn.prepare<number, { team_id: number; name: string; time: number }>(
+    `SELECT ms.team_id AS team_id, t.name AS name, ms.score AS time
+     FROM match_slots ms JOIN teams t ON t.id = ms.team_id
+     WHERE ms.match_id = ? AND ms.score IS NOT NULL
+     ORDER BY ms.score ASC, ms.slot ASC`,
+  );
+  for (const [mapIndex, stage] of stages.entries()) {
+    const match = conn
+      .prepare<number, { id: number }>("SELECT id FROM matches WHERE stage_id = ?")
+      .get(stage.id);
+    if (!match) userError("Ce speedrun ne comporte pas de match pour chaque carte.");
+    for (const slot of getSlots.all(match.id)) {
+      const existing = timesByTeam.get(slot.team_id);
+      if (existing) {
+        existing.time += slot.time;
+        existing.map_times[mapIndex] = slot.time;
+        existing.maps_completed++;
+      } else {
+        const map_times = Array<number | null>(stages.length).fill(null);
+        map_times[mapIndex] = slot.time;
+        timesByTeam.set(slot.team_id, {
+          name: slot.name,
+          time: slot.time,
+          map_times,
+          maps_completed: 1,
+        });
+      }
+    }
+  }
+  const slots = [...timesByTeam].map(([team_id, result]) => ({
+    team_id,
+    ...result,
+  }));
+  slots.sort((a, b) => b.maps_completed - a.maps_completed || a.time - b.time);
   const members = conn.prepare<number, SpeedrunMember>(
     `SELECT p.id AS participant_id, p.username AS username, p.discord_id AS discord_id
      FROM enrollments e JOIN participants p ON p.id = e.participant_id
      WHERE e.team_id = ? ORDER BY p.username`,
   );
-  const ranks = competitionRanks(slots, (a, b) => a.time === b.time);
+  const complete = slots.filter((slot) => slot.maps_completed === stages.length);
+  const ranks = competitionRanks(complete, (a, b) => a.time === b.time);
+  const placementByTeam = new Map(complete.map((slot, i) => [slot.team_id, ranks[i] + 1]));
 
-  return slots.map((s, i) => {
+  return slots.map((s) => {
     const m = members.all(s.team_id);
     return {
       team_id: s.team_id,
       label: team_size === 1 ? (m[0]?.username ?? s.name) : s.name,
       members: m,
       time: s.time,
-      placement: ranks[i] + 1,
+      map_times: s.map_times,
+      maps_completed: s.maps_completed,
+      map_count: stages.length,
+      placement: placementByTeam.get(s.team_id) ?? null,
     };
   });
 }
@@ -146,10 +208,21 @@ export async function setSpeedrunTime(
   participant_ids: number[],
   time: number,
   replace = false,
+  map_number?: number,
 ): Promise<SetTimeResult> {
   const conn = await openDatabase();
   return conn.transaction((): SetTimeResult => {
-    const { match_id } = getSpeedrunParts(conn, tournament_id);
+    const mapCountResult = conn
+      .prepare<number, { count: number }>(
+        "SELECT COUNT(*) AS count FROM stages WHERE tournament_id = ? AND type = 'speedrun'",
+      )
+      .get(tournament_id);
+    if (!mapCountResult || mapCountResult.count === 0) userError("Ce n'est pas un speedrun.");
+    const mapCount = mapCountResult.count;
+    if (mapCount > 1 && map_number === undefined) {
+      userError("Indique la carte pour ce speedrun.");
+    }
+    const { match_id } = getSpeedrunParts(conn, tournament_id, map_number ?? 1);
     const ids = [...new Set(participant_ids)];
     const { team_size } = conn
       .prepare<number, { team_size: number }>("SELECT team_size FROM tournaments WHERE id = ?")
@@ -253,7 +326,12 @@ export async function removeSpeedrunTime(
 ): Promise<SpeedrunMember[] | null> {
   const conn = await openDatabase();
   return conn.transaction(() => {
-    const { match_id } = getSpeedrunParts(conn, tournament_id);
+    const matches = conn
+      .prepare<number, { id: number }>(
+        `SELECT m.id FROM matches m JOIN stages s ON s.id = m.stage_id
+         WHERE s.tournament_id = ? AND s.type = 'speedrun'`,
+      )
+      .all(tournament_id);
     const team = conn
       .prepare<[number, number], { id: number }>(
         `SELECT t.id FROM teams t JOIN enrollments e ON e.team_id = t.id
@@ -268,11 +346,12 @@ export async function removeSpeedrunTime(
          FROM enrollments e JOIN participants p ON p.id = e.participant_id WHERE e.team_id = ?`,
       )
       .all(team.id);
-    conn.prepare("DELETE FROM match_slots WHERE match_id = ? AND team_id = ?").run(match_id, team.id);
+    const deleteSlots = conn.prepare("DELETE FROM match_slots WHERE match_id = ? AND team_id = ?");
+    for (const match of matches) deleteSlots.run(match.id, team.id);
     conn.prepare("DELETE FROM stage_rankings WHERE team_id = ?").run(team.id);
     conn.prepare("DELETE FROM teams WHERE id = ?").run(team.id);
 
-    recomputePlacements(conn, match_id);
+    for (const match of matches) recomputePlacements(conn, match.id);
     refreshIfFinished(conn, tournament_id);
     return members;
   })();
