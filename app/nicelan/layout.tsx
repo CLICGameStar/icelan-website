@@ -2,11 +2,29 @@ import { getAdminSession } from "@/lib/nicelan-admin-auth";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import AutoRefresh from "./_components/AutoRefresh";
+import ThemePicker from "./_components/ThemePicker";
 import "./nicelan.css";
 
 const inter = Inter({
   subsets: ["latin"],
 });
+
+const themeBootstrap = `(() => {
+  const key = "nicelan-theme";
+  const themes = ["blue", "pink", "green"];
+  let theme;
+  try {
+    theme = localStorage.getItem(key);
+    if (!themes.includes(theme)) {
+      theme = themes[Math.floor(Math.random() * themes.length)];
+      localStorage.setItem(key, theme);
+    }
+  } catch (error) {
+    console.error("Could not load NICeLAN theme preference", error);
+    theme = themes[Math.floor(Math.random() * themes.length)];
+  }
+  document.documentElement.dataset.nicelanTheme = theme;
+})();`;
 
 export default async function NicelanLayout({
   children,
@@ -16,8 +34,12 @@ export default async function NicelanLayout({
   const adminSession = await getAdminSession();
 
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+      </head>
       <body className={`min-h-screen w-screen ${inter.className} antialiased`}>
+        <ThemePicker />
         <div className="h-screen w-screen grid grid-cols-10 grid-rows-8 gap-(--gap) p-(--gap)">
           <div className="col-start-1 col-span-3 self-end">
             <a href="/nicelan">

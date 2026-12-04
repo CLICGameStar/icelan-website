@@ -17,7 +17,7 @@ import { ApplicationCommandOptionType, MessageFlags, PermissionFlagsBits } from 
 import { replyChunked } from "../chunk";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
-import { logToDiscord, notifyTeam, pingAdmins } from "../logging";
+import { logToDiscord, notifyMatch, pingAdmins } from "../logging";
 import { tournamentOrThrow } from "./stages";
 
 function sectionTitle(s: BracketSection, round: number): string {
@@ -149,8 +149,7 @@ async function announceReadyMatches(report: MatchReport) {
       if (!m || m.slots.some((s) => s.team_id === null)) continue;
       const [a, b] = m.slots;
       const message = `Ton prochain match (\`#${id}\`) : **${a.label}** vs **${b.label}**.`;
-      await notifyTeam(a.team_id!, message);
-      await notifyTeam(b.team_id!, message);
+      await notifyMatch(a.team_id!, b.team_id!, message);
     } catch (e) {
       console.log(e);
     }

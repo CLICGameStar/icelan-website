@@ -47,6 +47,21 @@ export async function notifyTeam(team_id: number, message: string) {
   );
 }
 
+export async function notifyMatch(
+  team_a_id: number,
+  team_b_id: number,
+  message: string,
+) {
+  const teams = await Promise.all([
+    getTeamMembers(team_a_id),
+    getTeamMembers(team_b_id),
+  ]);
+  const participant_ids = [
+    ...new Set(teams.flatMap((members) => members.map((m) => m.id))),
+  ];
+  await notify(participant_ids, message);
+}
+
 export async function notifyTim(message: string) {
   const channel = (await client.channels.fetch(
     USERS_CHANNEL_ID,

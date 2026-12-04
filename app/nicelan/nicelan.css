@@ -79,6 +79,18 @@
     --marquee: marquee 10s linear infinite;
 }
 
+:root[data-nicelan-theme="blue"] {
+    --color-primary: #20aed3;
+}
+
+:root[data-nicelan-theme="pink"] {
+    --color-primary: #ff51ce;
+}
+
+:root[data-nicelan-theme="green"] {
+    --color-primary: #b7cf56;
+}
+
 @keyframes marquee {
     to {
         transform: translateX(-100%);
