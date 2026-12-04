@@ -1,7 +1,7 @@
 import { getParticipantFromDiscordId } from "@/database/participants";
 import { getTeamsFromParticpantId } from "@/database/teams";
 import {
-  getTournaments,
+  getCompetitions,
   getTournamentsFromParticipantId,
 } from "@/database/tournaments";
 import { MessageFlags } from "discord.js";
@@ -15,7 +15,7 @@ const USER_INFO: DiscordCommand = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const p = await getParticipantFromDiscordId(interaction.user.id);
     const teams = await getTeamsFromParticpantId(p.id);
-    const tournaments = await getTournaments();
+    const tournaments = await getCompetitions();
     const tr = await getTournamentsFromParticipantId(p.id);
     await interaction.editReply({
       content:
