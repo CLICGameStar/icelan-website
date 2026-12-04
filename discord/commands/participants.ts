@@ -18,6 +18,7 @@ import {
   type Guild,
   type GuildMember,
 } from "discord.js";
+import { replyChunked } from "../chunk";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 
@@ -68,7 +69,10 @@ async function participantsDataAsString(): Promise<string> {
   return (
     `## Participants\nNombre : \`${participants.length}\`\n` +
     participants
-      .map((p) => `- ${p.is_staff ? "[STAFF]: " : ""}<@${p.discord_id}>\n`)
+      .map(
+        (p) =>
+          `- ${p.is_staff ? "[STAFF]: " : ""}<@${p.discord_id}> - ${p.points} pts.\n`,
+      )
       .join("")
   );
 }
@@ -217,9 +221,7 @@ const LIST_PARTICIPANTS: DiscordCommand = {
   defaultMemberPermissions: PermissionFlagsBits.Administrator,
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply({
-      content: await participantsDataAsString(),
-    });
+    await replyChunked(interaction, await participantsDataAsString());
   },
 };
 

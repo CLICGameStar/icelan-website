@@ -31,6 +31,7 @@ export default async function RootLayout({
               href: `https://clic.epfl.ch/clicketing/icelan-2026`,
             },
             { name: "STAFFING", href: `https://forms.gle/Zc6t94EfuaCHWDtk9` },
+            { name: "NICELAN", href: `/nicelan` },
           ]}
         />
         {children}

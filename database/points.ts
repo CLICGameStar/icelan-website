@@ -1,6 +1,36 @@
 import { throwError } from "@/discord/error";
 import { openDatabase } from "./main";
 import type { DBBonusPoints } from "./model";
+import type { Database } from "better-sqlite3";
+
+const RANKING_POINT_WEIGHTS = [1, 0.6, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1, 0.075, 0.05];
+
+function pythonRound(value: number): number {
+  const floor = Math.floor(value);
+  const fraction = value - floor;
+  if (fraction === 0.5) return floor % 2 === 0 ? floor : floor + 1;
+  return Math.floor(value + 0.5);
+}
+
+/** Points for zero-based ranks, matching the organizer's Python formula. */
+export function calculateRankingPoints(number_of_teams: number): number[] {
+  if (!Number.isInteger(number_of_teams) || number_of_teams < 2) return [0];
+  const score = Math.log2(number_of_teams) * 100;
+  const slots = Math.max(1, Math.min(RANKING_POINT_WEIGHTS.length, Math.ceil(0.3 * number_of_teams)));
+  return RANKING_POINT_WEIGHTS.slice(0, slots).map((weight) => pythonRound(weight * score));
+}
+
+/** Replace any legacy manual scale for this field size with the generated scale. */
+export function ensureRankingPointsSync(conn: Database, number_of_teams: number): number[] {
+  const points = calculateRankingPoints(number_of_teams);
+  if (number_of_teams < 2) return points;
+  conn.prepare("DELETE FROM ranking_points WHERE number_of_teams = ?").run(number_of_teams);
+  const insert = conn.prepare(
+    "INSERT INTO ranking_points(number_of_teams, rank, points) VALUES(?, ?, ?)",
+  );
+  points.forEach((value, rank) => insert.run(number_of_teams, rank, value));
+  return points;
+}
 
 export type RankingPoint = {
   number_of_teams: number;
@@ -29,26 +59,26 @@ export async function insertRankingPoints(rankingPoints: RankingPoint[]) {
         Array(rp.number_of_teams - rp.points.length).fill(0),
       );
 
-    const stExist = conn.prepare<number, number>(
+    const stExist = conn.prepare<number, { c: number }>(
       "SELECT COUNT(*) c FROM ranking_points WHERE number_of_teams = ?",
     );
     const exists = stExist.get(rp.number_of_teams);
-    if (exists.c < 0) throwError({ type: "querry failed" });
+    if (!exists || exists.c < 0) throwError({ type: "querry failed" });
     else if (exists.c > 0) {
       console.log("updating");
       const st = conn.prepare(
         "UPDATE ranking_points SET points = ? WHERE number_of_teams = ? AND rank = ?",
       );
-      rp.points.forEach((p) => {
-        st.run(p, rp.number_of_teams, rp.points.indexOf(p));
+      rp.points.forEach((p, rank) => {
+        st.run(p, rp.number_of_teams, rank);
       });
     } else {
       console.log("inserting");
       const st = conn.prepare(
         "INSERT INTO ranking_points(number_of_teams, rank, points) VALUES(?, ?, ?)",
       );
-      rp.points.forEach((p) => {
-        st.run(rp.number_of_teams, rp.points.indexOf(p), p);
+      rp.points.forEach((p, rank) => {
+        st.run(rp.number_of_teams, rank, p);
       });
     }
   });
@@ -56,9 +86,10 @@ export async function insertRankingPoints(rankingPoints: RankingPoint[]) {
 
 export async function getPoints(): Promise<RankingPoint[]> {
   const conn = await openDatabase();
-  const st = conn.prepare(
-    "SELECT number_of_teams, rank, points FROM ranking_points",
-  );
+  const st = conn.prepare<
+    [],
+    { number_of_teams: number; rank: number; points: number }
+  >("SELECT number_of_teams, rank, points FROM ranking_points ORDER BY number_of_teams, rank");
   let rps: RankingPoint[] = [];
   st.all().forEach((o) => {
     let rp = rps.find((e) => e.number_of_teams == o.number_of_teams);
@@ -80,8 +111,8 @@ export async function getPointsForNumberOfTeam(
     throwError({ type: "invalid number_of_team used (< 1)" });
 
   const conn = await openDatabase();
-  const st = conn.prepare<number, number>(
-    "SELECT points FROM ranking_points WHERE number_of_teams = ?",
+  const st = conn.prepare<number, { points: number }>(
+    "SELECT points FROM ranking_points WHERE number_of_teams = ? ORDER BY rank",
   );
   const ps = st.all(number_of_teams).map((o) => o.points);
 
@@ -96,7 +127,7 @@ export async function getPointsForRankAndNumberOfTeam(
   if (number_of_teams < 1)
     throwError({ type: "invalid number_of_team used (< 1)" });
   const conn = await openDatabase();
-  const st = conn.prepare<[number, number], number>(
+  const st = conn.prepare<[number, number], { points: number }>(
     "SELECT points FROM ranking_points WHERE number_of_teams = ? AND rank = ?",
   );
   const p = st.get(number_of_teams, rank - 1);
@@ -110,7 +141,7 @@ async function testInsertDuplicate(): Promise<Boolean> {
     "SELECT COUNT(*) size FROM " +
       "(SELECT number_of_teams, rank, points, COUNT(*) c FROM ranking_points GROUP BY number_of_teams, rank, points HAVING c > 1)",
   );
-  const duplicates = st.get();
+  const duplicates = st.get() as { size: number } | undefined;
   if (duplicates === undefined) throwError({ type: "querry failed" });
   else if (duplicates.size == 0) return true;
   else return false;
@@ -265,4 +296,25 @@ export async function getBonusPointsFromParticipantId(
 export async function getAllBonusPoints(): Promise<BonusPoints[]> {
   const conn = await openDatabase();
   return conn.prepare<[], DBBonusPoints>("SELECT * FROM bonus_points").all();
+}
+
+export type LeaderboardEntry = {
+  participant_id: number;
+  username: string;
+  discord_id: string;
+  points: number;
+};
+
+/** Non-staff participants sorted by points (best first), using the `participant_points` view. */
+export async function getLeaderboard(): Promise<LeaderboardEntry[]> {
+  return (await openDatabase())
+    .prepare<[], LeaderboardEntry>(
+      `SELECT p.id AS participant_id, p.username AS username, p.discord_id AS discord_id,
+              pp.points AS points
+       FROM participants p
+         JOIN participant_points pp ON pp.participant_id = p.id
+       WHERE p.is_staff = 0
+       ORDER BY pp.points DESC, p.username ASC`,
+    )
+    .all();
 }

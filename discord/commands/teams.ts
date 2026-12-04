@@ -12,17 +12,14 @@ import {
   getTeam,
   getTeamFromNameAndTournamentName,
   getTeamFromTournamentNameAndCreator,
+  getTeamLabels,
   getTeamMembers,
   getTeams,
   insertEnrollment,
   isConfirmed,
   type Team,
 } from "@/database/teams";
-import {
-  getTournament,
-  getTournamentFromName,
-  getTournaments,
-} from "@/database/tournaments";
+import { getTournament, getTournamentFromName } from "@/database/tournaments";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType,
@@ -46,10 +43,11 @@ import { getGuildMember } from "./participants";
 async function teamDataAsString(id: number): Promise<string> {
   const team = await getTeam(id);
   const tournament = await getTournament(team.tournament_id);
+  const label = (await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name;
   return (
-    `## Données sur ${team.name}\n` +
+    `## Données sur ${label}\n` +
     `- \`tournoi\`: ${tournament.name}\n` +
-    `- \`nom\`: ${team.name}\n` +
+    `- \`nom\`: ${label}\n` +
     `- \`taille requise de l'équipe\`: ${tournament.team_size}\n` +
     `- \`capitaine\`: <@${(await getParticipant(team.creator)).discord_id}>\n` +
     `- \`équipier·e·s\`: ${(await getTeamMembers(team.id)).map((m) => `<@${m.discord_id}>`).join(", ")}\n`
@@ -77,7 +75,7 @@ async function sendTeamInvite(participant: Participant, team: Team) {
   )) as TextChannel;
 
   await channel.send({
-    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${team.name}** pour le tournoi \`${(await getTournament(team.tournament_id)).name}\` par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
+    content: `<@${participant.discord_id}>\nTu as été invité·e à rejoindre l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour le tournoi \`${(await getTournament(team.tournament_id)).name}\` par <@${(await getParticipant(team.creator)).discord_id}>.\n\nAcceptes-tu l'invitation ?`,
     components: [row],
   });
 }
@@ -246,7 +244,7 @@ const DELETE_TEAM: DiscordCommand = {
     );
 
     await interaction.editReply({
-      content: `Souhaites-tu vraiment supprimer l'équipe **${team.name}** inscrite au tournoi ${(await getTournament(team.tournament_id))?.name}?\nCela va te désincrire du tournoi ainsi que toute ton équipe.`,
+      content: `Souhaites-tu vraiment supprimer l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** inscrite au tournoi ${(await getTournament(team.tournament_id))?.name}?\nCela va te désincrire du tournoi ainsi que toute ton équipe.`,
       components: [row],
     });
   },
@@ -259,16 +257,16 @@ const LIST_TEAMS: DiscordCommand = {
   async handler(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const teams = await getTeams();
-    const tournaments = await getTournaments();
-
     await interaction.editReply(
       `## Teams\nCount: \`${teams.length}\`\n` +
-        teams
-          .map(
-            (t) =>
-              `- **${t.name}** du tournoi \`${tournaments.find((tour) => tour.id === t.tournament_id)!.name}\`\n`,
+        (
+          await Promise.all(
+            teams.map(
+              async (t) =>
+                `- **${(await getTeamLabels(t.tournament_id)).get(t.id) ?? t.name}** du tournoi \`${(await getTournament(t.tournament_id)).name}\`\n`,
+            ),
           )
-          .join(""),
+        ).join(""),
     );
   },
 };
@@ -409,7 +407,7 @@ const INVITE: DiscordCommand = {
 
     sendTeamInvite(participant, team);
     await interaction.editReply(
-      `<@${participant.discord_id}> a été invité à rejoindre l'équipe **${team.name}** pour le tournoi \`${tournament.name}\`.`,
+      `<@${participant.discord_id}> a été invité à rejoindre l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour le tournoi \`${tournament.name}\`.`,
     );
   },
 };
@@ -499,11 +497,11 @@ const KICK: DiscordCommand = {
     ).remove((await getTournament(team.tournament_id)).role_id);
 
     await interaction.editReply({
-      content: `<@${participant.discord_id}> a été kické de l'équipe **${team.name}**.`,
+      content: `<@${participant.discord_id}> a été kické de l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}**.`,
     });
     await notify(
       [participant.id],
-      `Tu as été kické de l'équipe **${team.name}**.`,
+      `Tu as été kické de l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}**.`,
     );
   },
 };
@@ -649,7 +647,7 @@ const CONFIRM_TEAM: DiscordCommand = {
       );
 
       await interaction.editReply({
-        content: `Confirmes-tu la participation de **${team.name}** au tournoi \`${tournament.name}\` ? L'équipe et ses équipier·e·s ne pourront plus être modifiés.`,
+        content: `Confirmes-tu la participation de **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** au tournoi \`${tournament.name}\` ? L'équipe et ses équipier·e·s ne pourront plus être modifiés.`,
         components: [row],
       });
     }
@@ -722,19 +720,19 @@ const TEAM_INVITE: ComponentInteraction = {
         (await getTournament(team.tournament_id)).role_id,
       );
       await interaction.editReply({
-        content: `Tu as rejoint l'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        content: `Tu as rejoint l'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
       });
       await notify(
         [team.creator],
-        `<@${participant.discord_id}> a rejoint **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        `<@${participant.discord_id}> a rejoint **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
       );
     } else {
       await interaction.editReply({
-        content: `Tu as refusé l'invitation à rejoindre **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        content: `Tu as refusé l'invitation à rejoindre **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
       });
       await notify(
         [team.creator],
-        `<@${participant.discord_id}> a refusé l'invitation à rejoindre **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
+        `<@${participant.discord_id}> a refusé l'invitation à rejoindre **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\`.`,
       );
     }
     await interaction.message.delete();
@@ -784,7 +782,7 @@ const TEAM_DELETE: ComponentInteraction = {
         `<@${creator.discord_id}> l'a supprimée.`,
       );
       await interaction.update({
-        content: `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée`,
+        content: `L'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été supprimée`,
         components: [],
       });
     } else {
@@ -843,7 +841,7 @@ const TEAM_CONFIRM: ComponentInteraction = {
     if (confirm) {
       confirmTeam(team.id);
       await interaction.update({
-        content: `L'équipe **${team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été confirmée`,
+        content: `L'équipe **${(await getTeamLabels(team.tournament_id)).get(team.id) ?? team.name}** pour \`${(await getTournament(team.tournament_id)).name}\` a été confirmée`,
         components: [],
       });
     } else {

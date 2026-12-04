@@ -227,3 +227,82 @@ export async function getTeamFromName(team_name: string): Promise<Team | null> {
     .get(team_name.trim());
   return team ? dbToTeam(team) : null;
 }
+
+/**
+ * Display label of each team of a tournament: the participant's username for
+ * solo tournaments (the team itself is just "<participant>_<tournament>"), the team name otherwise.
+ */
+export async function getTeamLabels(
+  tournament_id: number,
+): Promise<Map<number, string>> {
+  const rows = (await openDatabase())
+    .prepare<number, { id: number; label: string }>(
+      `SELECT t.id AS id,
+         CASE WHEN tr.team_size = 1
+           THEN COALESCE(
+             (SELECT p.username FROM enrollments e
+                JOIN participants p ON p.id = e.participant_id
+              WHERE e.team_id = t.id LIMIT 1),
+             t.name)
+           ELSE t.name
+         END AS label
+       FROM teams t
+         JOIN tournaments tr ON tr.id = t.tournament_id
+       WHERE t.tournament_id = ?`,
+    )
+    .all(tournament_id);
+  return new Map(rows.map((r) => [r.id, r.label]));
+}
+
+/**
+ * Finds a team of a tournament from what an admin typed: a Discord mention (`<@id>`, resolves to the team
+ * of that participant), a team name, or a participant's username (solo tournaments).
+ */
+export async function findTeamInTournament(
+  tournament_id: number,
+  query: string,
+): Promise<Team | null> {
+  const conn = await openDatabase();
+  const q = query.trim();
+
+  const mention = q.match(/^<@!?(\d+)>$/);
+  if (mention) {
+    const t = conn
+      .prepare<[number, string], DBTeam>(
+        `SELECT t.* FROM teams t
+           JOIN enrollments e ON e.team_id = t.id
+           JOIN participants p ON p.id = e.participant_id
+         WHERE t.tournament_id = ? AND p.discord_id = ?`,
+      )
+      .get(tournament_id, mention[1]);
+    return t ? dbToTeam(t) : null;
+  }
+
+  const byName = conn
+    .prepare<[number, string], DBTeam>(
+      "SELECT * FROM teams WHERE tournament_id = ? AND LOWER(name) = LOWER(?)",
+    )
+    .get(tournament_id, q);
+  if (byName) return dbToTeam(byName);
+
+  const byUsername = conn
+    .prepare<[number, string], DBTeam>(
+      `SELECT t.* FROM teams t
+         JOIN enrollments e ON e.team_id = t.id
+         JOIN participants p ON p.id = e.participant_id
+       WHERE t.tournament_id = ? AND LOWER(p.username) = LOWER(?)`,
+    )
+    .get(tournament_id, q);
+  return byUsername ? dbToTeam(byUsername) : null;
+}
+
+export async function getConfirmedTeamsFromTournamentId(
+  tournament_id: number,
+): Promise<Team[]> {
+  return (await openDatabase())
+    .prepare<number, DBTeam>(
+      "SELECT * FROM teams WHERE tournament_id = ? AND confirmed = 1",
+    )
+    .all(tournament_id)
+    .map(dbToTeam);
+}
