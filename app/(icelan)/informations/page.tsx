@@ -37,19 +37,13 @@ export default async function Informations() {
           Affrontez-vous sur nos nombreux tournois ! Des grands classiques comme
           League of Legends, Minecraft ou Smash, aux jeux que vous avez suggéré,
           choisissez vos compétitions peu importe votre niveau.
-          <br />
-          <br />
-          La <span className="text-secondary">liste des tournois</span> est
-          disponible ci-dessous et sera bientôt remplacée par la timeline de
-          l&apos;événement.
         </p>
-        <ul className="list-disc mb-10">
-          {tournois.map((tournoi) => (
-            <li key={tournoi.id} className="text-xl">
-              {tournoi.name}
-            </li>
-          ))}
-        </ul>
+        <Image
+          src="/images/timeline.svg"
+          alt="Timeline"
+          width={1024}
+          height={1024}
+        />
 
         <h2>Animations</h2>
         <p className={`${quicksand.className} font-bold text-justify md:mb-8`}>
@@ -70,10 +64,10 @@ export default async function Informations() {
       </div>
       <h2>Plan</h2>
       <Image
-        src="/images/plan.svg"
+        src="/images/plan.png"
         alt="Plan"
-        width={128}
-        height={128}
+        width={1024}
+        height={1024}
         className="w-4/5 max-w-xl mb-16"
       />
       <h2>Informations importantes</h2>
