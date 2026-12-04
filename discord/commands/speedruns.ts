@@ -1,4 +1,5 @@
 import { getParticipantFromDiscordId } from "@/database/participants";
+import { calculateRankingPoints } from "@/database/points";
 import {
   createSpeedrun,
   getSpeedruns,
@@ -44,6 +45,20 @@ const speedrunOption = {
 
 const entryLine = (e: SpeedrunEntry, team_size: number) =>
   `${e.placement ?? "Incomplet"}. ${team_size === 1 ? `${e.label} | <@${e.members[0]?.discord_id}>` : `**${e.label}** (${e.members.map((m) => `<@${m.discord_id}>`).join(" ")})`} - \`${formatTime(e.time)}\`${e.map_count > 1 ? ` (${e.maps_completed}/${e.map_count} cartes)` : ""}`;
+
+const speedrunDataEntryLine = (
+  e: SpeedrunEntry,
+  team_size: number,
+  number_of_teams: number,
+  points: number[],
+) =>
+  `${entryLine(e, team_size)} - ${
+    e.placement === null
+      ? "points en attente"
+      : number_of_teams < 2
+        ? "aucun barème"
+        : `**${points[e.placement - 1] ?? 0} pts par membre**`
+  }`;
 
 const speedrunInfoEntryLine = (e: SpeedrunEntry, team_size: number) => {
   const displayName =
@@ -121,13 +136,18 @@ const SPEEDRUN_DATA: DiscordCommand = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
     const results = await getSpeedrunResults(speedrun.id);
+    const points = calculateRankingPoints(results.length);
     await replyChunked(
       interaction,
       `## Données du speedrun \`${speedrun.name}\`\n` +
         `Statut : ${stateLabel(speedrun)} · ${results.length} ${speedrun.team_size === 1 ? "participant·e·s" : "équipes"}\n` +
         (results.length === 0
           ? "Aucun temps pour le moment."
-          : results.map((e) => entryLine(e, speedrun.team_size)).join("\n")),
+          : results
+              .map((e) =>
+                speedrunDataEntryLine(e, speedrun.team_size, results.length, points),
+              )
+              .join("\n")),
     );
   },
 };

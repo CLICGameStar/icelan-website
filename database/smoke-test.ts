@@ -18,6 +18,12 @@ import { openDatabase } from "./main";
 import { getReportableMatches, reportMatchResult, submitScoreReport } from "./matches";
 import { getManualRanking, setManualRanking } from "./manual";
 import { calculateRankingPoints, getLeaderboard, insertRankingPoints } from "./points";
+import {
+  getParticipant,
+  getParticipantFromDiscordId,
+  getParticipants,
+  getParticipantsFromTournamentId,
+} from "./participants";
 import { getStandingsSync } from "./rankings";
 import {
   createSpeedrun,
@@ -142,6 +148,13 @@ async function main() {
   ]);
   assert.equal(state(manualId), "finished");
   assert.deepEqual((await getLeaderboard()).slice(0, 2).map((e) => [e.username, e.points]), [["p03", 232], ["p00", 139]]);
+  assert.equal((await getParticipant(pids[3])).points, 232);
+  assert.equal((await getParticipantFromDiscordId("1003")).points, 232);
+  assert.equal(
+    (await getParticipantsFromTournamentId(manualId)).find((p) => p.id === pids[3])?.points,
+    232,
+  );
+  assert.equal((await getParticipants()).find((p) => p.id === pids[3])?.points, 232);
   await setManualRanking(manualId, [teams[1], teams[0], ...teams.slice(2)]); // correction refreshes
   assert.equal((await getLeaderboard())[0].username, "p00");
 

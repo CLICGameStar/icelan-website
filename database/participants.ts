@@ -17,6 +17,9 @@ export type Participant = NewParticipant & {
   points: number;
 };
 
+const PARTICIPANT_COLUMNS = `p.id, p.first_name, p.family_name, p.username, p.discord_username,
+                            p.discord_id, p.is_staff, p.is_donator, pp.points AS points`;
+
 export async function insertParticipantInDatabase(p: NewParticipant) {
   const conn = await openDatabase();
   const st = conn.prepare(
@@ -66,10 +69,9 @@ export function dbToParticipant(dbp: DBParticipant): Participant {
 export async function getParticipants(): Promise<Participant[]> {
   const conn = await openDatabase();
   const st = conn.prepare<[], DBParticipant>(
-    `SELECT p.id, p.first_name, p.family_name, p.username, p.discord_username,
-            p.discord_id, p.is_staff, p.is_donator, pp.points
+    `SELECT ${PARTICIPANT_COLUMNS}
      FROM participants p
-       JOIN participant_points pp ON pp.participant_id = p.id`,
+       LEFT JOIN participant_points pp ON pp.participant_id = p.id`,
   );
   return st.all().map(dbToParticipant);
 }
@@ -79,7 +81,10 @@ export async function getParticipantFromDiscordId(
 ): Promise<Participant> {
   const conn = await openDatabase();
   const st = conn.prepare<string, DBParticipant>(
-    "SELECT * FROM participants WHERE discord_id = ?",
+    `SELECT ${PARTICIPANT_COLUMNS}
+     FROM participants p
+       LEFT JOIN participant_points pp ON pp.participant_id = p.id
+     WHERE p.discord_id = ?`,
   );
   const participant = st.get(discord_id);
   if (!participant) {
@@ -92,8 +97,9 @@ export async function getParticipantsFromTournamentId(tournament_id: number) {
   const conn = await openDatabase();
   return conn
     .prepare<number, DBParticipant>(
-      `SELECT p.*
+      `SELECT ${PARTICIPANT_COLUMNS}
       FROM participants p
+      LEFT JOIN participant_points pp ON pp.participant_id = p.id
       JOIN enrollments e ON e.participant_id = p.id
       WHERE e.tournament_id = ?`,
     )
@@ -104,7 +110,10 @@ export async function getParticipantsFromTournamentId(tournament_id: number) {
 export async function getParticipant(id: number): Promise<Participant> {
   const conn = await openDatabase();
   const st = conn.prepare<number, DBParticipant>(
-    "SELECT * FROM participants WHERE id = ?",
+    `SELECT ${PARTICIPANT_COLUMNS}
+     FROM participants p
+       LEFT JOIN participant_points pp ON pp.participant_id = p.id
+     WHERE p.id = ?`,
   );
   const participant = st.get(id);
   if (!participant) {
