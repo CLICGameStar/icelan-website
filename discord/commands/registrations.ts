@@ -41,6 +41,15 @@ const REGISTER: DiscordCommand = {
       });
     }
 
+    if (tournament.team_size > 1) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message:
+          "Ce tournoi se joue en équipe. Inscris-toi via la création d'équipe.",
+      });
+    }
+
     if (tournament.state !== "opened") {
       throwError({
         type: "invalid_data",
@@ -162,6 +171,16 @@ const CONFIRM: DiscordCommand = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const participant = await getParticipantFromDiscordId(interaction.user.id);
     const tournament_name = interaction.options.getString("tournoi");
+    const tournament = await getTournamentFromName(tournament_name!);
+    if (tournament && tournament.team_size > 1) {
+      throwError({
+        type: "invalid_data",
+        source: "user",
+        message:
+          "La commande `/confirm` est réservée aux tournois solo. Pour un tournoi en équipe, confirme ton équipe avec le bouton prévu à cet effet.",
+      });
+    }
+
     const team = await getTeamFromTournamentNameAndCreator(
       tournament_name!,
       participant.id,

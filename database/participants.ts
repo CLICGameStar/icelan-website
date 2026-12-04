@@ -65,7 +65,12 @@ export function dbToParticipant(dbp: DBParticipant): Participant {
 
 export async function getParticipants(): Promise<Participant[]> {
   const conn = await openDatabase();
-  const st = conn.prepare<[], DBParticipant>("SELECT * FROM participants");
+  const st = conn.prepare<[], DBParticipant>(
+    `SELECT p.id, p.first_name, p.family_name, p.username, p.discord_username,
+            p.discord_id, p.is_staff, p.is_donator, pp.points
+     FROM participants p
+       JOIN participant_points pp ON pp.participant_id = p.id`,
+  );
   return st.all().map(dbToParticipant);
 }
 

@@ -157,14 +157,19 @@ async function announceReadyMatches(report: MatchReport) {
   }
 }
 
-function reportSummary(report: MatchReport, labels: Map<number, string>, scores?: string): string {
+function reportSummary(
+  report: MatchReport,
+  labels: Map<number, string>,
+  scores?: string,
+  canEndTournament = true,
+): string {
   let message = `Match \`#${report.match_id}\` : **${labels.get(report.winner_team_id)}** bat ${labels.get(report.loser_team_id)}${scores ?? ""}.`;
   if (report.pool_finished) {
     message += `\nLa poule est terminée : la phase finale a été générée (\`/bracket\`).`;
   } else if (report.ready_match_ids.length > 0) {
     message += `\nMatch(s) prêt(s) : ${report.ready_match_ids.map((id) => `\`#${id}\``).join(", ")}.`;
   }
-  if (report.stage_complete) {
+  if (report.stage_complete && canEndTournament) {
     message += `\nTous les matchs sont joués : \`/end_tournament\` pour terminer le tournoi.`;
   }
   return message;
@@ -328,7 +333,13 @@ const REPORT_SCORE: DiscordCommand = {
       await interaction.editReply({
         content:
           "Les deux équipes sont d'accord, résultat enregistré !\n" +
-          reportSummary(outcome.report, labels, ` (${Math.max(mine, theirs)}-${Math.min(mine, theirs)})`),
+          reportSummary(
+            outcome.report,
+            labels,
+            ` (${Math.max(mine, theirs)}-${Math.min(mine, theirs)})`,
+            interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ??
+              false,
+          ),
       });
       await announceReadyMatches(outcome.report);
       try {
