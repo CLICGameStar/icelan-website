@@ -1,7 +1,8 @@
-FROM node:22-bullseye
+FROM node:26-alpine
 
 # the root folder will be mounted at /app in the container
 WORKDIR /app
+RUN apk add python3 make gcc g++
 
 # use "node" user with UID/GID 1000 (avoid permission issues with root)
 USER node
@@ -10,4 +11,4 @@ ENV DIRECTUS_URL=http://directus:8055
 ENV NEXT_PUBLIC_DIRECTUS_URL=http://localhost/directus
 
 # install dependencies and run in watch mode
-CMD npm install && npm run dev
+CMD npm install && npm run build && npm start
