@@ -20,6 +20,11 @@ const nextConfig: NextConfig = {
         destination: "https://forms.gle/Zc6t94EfuaCHWDtk9",
         permanent: true,
       },
+      {
+        source: "/nicelan",
+        destination: "/nicelan/tournois",
+        permanent: true,
+      },
     ];
   },
 };

@@ -47,9 +47,11 @@ export default async function NicelanLayout({
             </a>
           </div>
           <div className="relative bg-primary shadow-(--shadow-3d-primary-inverted) col-start-1 col-span-3 row-start-2 -row-end-1 grid grid-rows-subgrid items-end px-(--gap-s)">
-            <Link href="/nicelan">
-              <h3>Classement</h3>
-            </Link>
+            {/*
+              <Link href="/nicelan">
+                <h3>Classement</h3>
+              </Link>
+              */}
             <Link href="/nicelan/tournois">
               <h3>Tournois</h3>
             </Link>
@@ -57,7 +59,7 @@ export default async function NicelanLayout({
               <h3>Speedruns</h3>
             </Link>
             <Link href="/">
-              <h3>Site Web</h3>
+              <h3>Retour</h3>
             </Link>
             <div className="absolute bottom-1 left-2 right-2 flex items-center justify-between gap-2 text-xs">
               <Link href="/nicelan/admin" style={{ color: "#0a0a0a" }}>
