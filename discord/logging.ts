@@ -5,7 +5,7 @@ import type { TextChannel } from "discord.js";
 import { client } from "./discord";
 
 export const LOG_CHANNEL_ID = "1570803461761667122";
-export const USERS_CHANNEL_ID = "1569033463196291092";
+export const USERS_CHANNEL_ID = "1574126758171644025";
 /** Role pinged when the admins have to step in (same role as for `/sql_query` reviews). */
 export const ADMIN_ROLE_ID = "1573014452016648274";
 

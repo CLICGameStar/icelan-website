@@ -1,6 +1,6 @@
+import { getAdminSession } from "@/lib/nicelan-admin-auth";
 import { Inter } from "next/font/google";
 import Link from "next/link";
-import { getAdminSession } from "@/lib/nicelan-admin-auth";
 import AutoRefresh from "./_components/AutoRefresh";
 import "./nicelan.css";
 
@@ -48,7 +48,10 @@ export default async function NicelanLayout({
                   </button>
                 </form>
               ) : (
-                <a href="/api/nicelan/admin/auth/login" style={{ color: "#0a0a0a" }}>
+                <a
+                  href="/api/nicelan/admin/auth/login"
+                  style={{ color: "#0a0a0a" }}
+                >
                   Connexion
                 </a>
               )}
