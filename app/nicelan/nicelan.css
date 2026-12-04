@@ -121,3 +121,29 @@ h3 {
     font-weight: 600;
     font-size: clamp(1.25rem, 3vw, 2rem);
 }
+
+.button-feedback {
+    transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
+}
+
+.button-feedback:not(:disabled):hover {
+    transform: translateY(-1px);
+    filter: brightness(1.12);
+}
+
+.button-feedback:not(:disabled):active {
+    transform: translateY(1px) scale(0.97);
+    filter: brightness(0.9);
+    box-shadow: none;
+}
+
+.button-feedback:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .button-feedback {
+        transition: none;
+    }
+}

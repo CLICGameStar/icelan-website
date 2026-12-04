@@ -37,6 +37,7 @@ import { register } from "./registrations";
 import { insertTournament } from "./tournaments";
 import { formatTime, parseTime } from "./time";
 import {
+  getWebsiteAdmins,
   grantWebsiteAdmin,
   isWebsiteAdmin,
   revokeWebsiteAdmin,
@@ -50,6 +51,13 @@ async function main() {
   assert.equal(await isWebsiteAdmin("admin-discord-id"), false);
   assert.equal(await grantWebsiteAdmin("admin-discord-id", "grantor-id"), true);
   assert.equal(await isWebsiteAdmin("admin-discord-id"), true);
+  assert.deepEqual(await getWebsiteAdmins(), [
+    {
+      discord_id: "admin-discord-id",
+      username: null,
+      granted_by: "grantor-id",
+    },
+  ]);
   assert.equal(await grantWebsiteAdmin("admin-discord-id", "grantor-id"), false);
   assert.equal(await revokeWebsiteAdmin("admin-discord-id"), true);
   assert.equal(await isWebsiteAdmin("admin-discord-id"), false);

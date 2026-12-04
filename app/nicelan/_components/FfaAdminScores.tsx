@@ -91,7 +91,7 @@ export default function FfaAdminScores({
                       type="button"
                       disabled={savingMatch !== null}
                       onClick={() => void saveMatch(index + 1)}
-                      className="border border-primary px-2 py-1 text-sm font-bold disabled:opacity-50"
+                      className="button-feedback border border-primary px-2 py-1 text-sm font-bold disabled:opacity-50"
                     >
                       {savingMatch === index + 1 ? "Enregistrement…" : "Enregistrer"}
                     </button>

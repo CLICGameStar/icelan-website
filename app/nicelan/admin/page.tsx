@@ -16,7 +16,9 @@ export default async function BingoAdminPage() {
             <div className="flex shrink-0 items-center justify-between border-b border-primary p-4">
               <p>Connecté·e avec Discord · <code>{session.discord_id}</code></p>
               <form action="/api/nicelan/admin/auth/logout" method="post">
-                <button className="border border-primary px-3 py-2">Déconnexion</button>
+                <button className="button-feedback border border-primary px-3 py-2">
+                  Déconnexion
+                </button>
               </form>
             </div>
             <BingoAdmin />

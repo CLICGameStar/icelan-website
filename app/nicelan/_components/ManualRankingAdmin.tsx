@@ -67,7 +67,7 @@ export default function ManualRankingAdmin({
               disabled={index === 0}
               onClick={() => moveEntry(index, -1)}
               aria-label={`Monter ${entry.label}`}
-              className="border border-primary px-3 py-1 disabled:opacity-40"
+              className="button-feedback border border-primary px-3 py-1 disabled:opacity-40"
             >
               ↑
             </button>
@@ -76,7 +76,7 @@ export default function ManualRankingAdmin({
               disabled={index === entries.length - 1}
               onClick={() => moveEntry(index, 1)}
               aria-label={`Descendre ${entry.label}`}
-              className="border border-primary px-3 py-1 disabled:opacity-40"
+              className="button-feedback border border-primary px-3 py-1 disabled:opacity-40"
             >
               ↓
             </button>
@@ -87,7 +87,7 @@ export default function ManualRankingAdmin({
         type="button"
         disabled={saving || entries.length === 0}
         onClick={() => void saveRanking()}
-        className="mt-4 border border-primary px-4 py-2 font-bold disabled:opacity-50"
+        className="button-feedback mt-4 border border-primary px-4 py-2 font-bold disabled:opacity-50"
       >
         {saving ? "Enregistrement…" : "Enregistrer le classement"}
       </button>

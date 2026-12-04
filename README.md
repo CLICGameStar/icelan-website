@@ -37,7 +37,7 @@ To learn more about Next.js, take a look at the following resources:
 1. `/create_tournament`, players `/register` + `/confirm` (unconfirmed teams are removed at the start)
 2. `/start_tournament format:…` (draw and matches are generated)
 3. results come in (see below)
-4. `/end_tournament`: stores the **final ranking**, which becomes visible to everyone (`/tournament_info`, `/bracket`, site), gives the **points** (shown to admins only) and announces the result. Nothing is official before that. It refuses to run while matches are missing, and can be run again after a correction.
+4. `/end_tournament`: stores the **final ranking**, which becomes visible to everyone (`/tournament_info`, `/bracket`, site), gives the **points** (shown to Staff and server admins) and announces the result. Nothing is official before that. It refuses to run while matches are missing, and can be run again after a correction.
 
 ### Testing the bot
 

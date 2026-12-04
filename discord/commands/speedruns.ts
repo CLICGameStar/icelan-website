@@ -14,13 +14,13 @@ import { getTournamentFromName, type Tournament } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
   MessageFlags,
-  PermissionFlagsBits,
   type GuildMemberRoleManager,
 } from "discord.js";
 import { replyChunked } from "../chunk";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 import { logToDiscord, notify } from "../logging";
+import { requireStaff } from "../authorization";
 import { getGuildMember } from "./participants";
 
 async function speedrunOrThrow(name: string): Promise<Tournament> {
@@ -129,10 +129,10 @@ const SPEEDRUN_INFO: DiscordCommand = {
 
 const SPEEDRUN_DATA: DiscordCommand = {
   name: "speedrun_data",
-  description: "[ADMIN] Consulte le classement complet et tous les temps d'un speedrun",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Consulte le classement complet et tous les temps d'un speedrun",
   options: [speedrunOption],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
     const results = await getSpeedrunResults(speedrun.id);
@@ -154,8 +154,7 @@ const SPEEDRUN_DATA: DiscordCommand = {
 
 const CREATE_SPEEDRUN: DiscordCommand = {
   name: "create_speedrun",
-  description: "[ADMIN] Crée un speedrun (personne ne peut s'y inscrire)",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Crée un speedrun (personne ne peut s'y inscrire)",
   options: [
     {
       name: "name",
@@ -180,6 +179,7 @@ const CREATE_SPEEDRUN: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const name = interaction.options.getString("name")!.trim().toLowerCase();
     const team_size = interaction.options.getInteger("team_size") ?? 1;
@@ -212,8 +212,7 @@ function mentionIds(text: string | null): string[] {
 
 const SET_SPEEDRUN_TIME: DiscordCommand = {
   name: "set_speedrun_time",
-  description: "[ADMIN] Enregistre le temps vérifié d'un participant ou d'une équipe",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Enregistre le temps vérifié d'un participant ou d'une équipe",
   options: [
     speedrunOption,
     {
@@ -255,6 +254,7 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
     const map_number = interaction.options.getInteger("carte") ?? undefined;
@@ -337,8 +337,7 @@ const SET_SPEEDRUN_TIME: DiscordCommand = {
 
 const REMOVE_SPEEDRUN_TIME: DiscordCommand = {
   name: "remove_speedrun_time",
-  description: "[ADMIN] Retire un temps; pour une équipe, sélectionne un de ses membres",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Retire un temps; pour une équipe, sélectionne un de ses membres",
   options: [
     speedrunOption,
     {
@@ -349,6 +348,7 @@ const REMOVE_SPEEDRUN_TIME: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const speedrun = await speedrunOrThrow(interaction.options.getString("speedrun")!);
     const user = interaction.options.getUser("participant")!;

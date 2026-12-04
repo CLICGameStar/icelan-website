@@ -19,6 +19,7 @@ import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 import { logToDiscord, notifyMatch, pingAdmins } from "../logging";
 import { tournamentOrThrow } from "./stages";
+import { hasStaffAccess, requireStaff } from "../authorization";
 
 function sectionTitle(s: BracketSection, round: number): string {
   const fromEnd = s.rounds.length - 1 - round;
@@ -176,8 +177,7 @@ function reportSummary(
 
 const SET_MATCH_RESULT: DiscordCommand = {
   name: "set_match_result",
-  description: "[ADMIN] Enregistre ou corrige le vainqueur d'un match",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Enregistre ou corrige le vainqueur d'un match",
   options: [
     {
       name: "match",
@@ -205,6 +205,7 @@ const SET_MATCH_RESULT: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const match_id = interaction.options.getInteger("match")!;
     const winnerQuery = interaction.options.getString("gagnant")!;
@@ -336,8 +337,7 @@ const REPORT_SCORE: DiscordCommand = {
             outcome.report,
             labels,
             ` (${Math.max(mine, theirs)}-${Math.min(mine, theirs)})`,
-            interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ??
-              false,
+            hasStaffAccess(interaction),
           ),
       });
       await announceReadyMatches(outcome.report);

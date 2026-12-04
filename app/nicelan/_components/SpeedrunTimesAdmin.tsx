@@ -207,7 +207,7 @@ export default function SpeedrunTimesAdmin({
         <button
           type="submit"
           disabled={savingNew || availableParticipants.length < teamSize}
-          className="border border-primary px-4 py-2 font-bold disabled:opacity-50"
+          className="button-feedback border border-primary px-4 py-2 font-bold disabled:opacity-50"
         >
           {savingNew ? "Enregistrement…" : "Ajouter le temps"}
         </button>
@@ -254,7 +254,7 @@ export default function SpeedrunTimesAdmin({
                             type="button"
                             disabled={savingCell !== null}
                             onClick={() => void saveExistingTime(entry, mapIndex)}
-                            className="border border-primary px-2 py-1 text-sm disabled:opacity-50"
+                            className="button-feedback border border-primary px-2 py-1 text-sm disabled:opacity-50"
                           >
                             {savingCell === key ? "…" : "Enregistrer"}
                           </button>

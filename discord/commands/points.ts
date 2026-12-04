@@ -13,15 +13,14 @@ import {
 import {
   ApplicationCommandOptionType,
   MessageFlags,
-  PermissionFlagsBits,
 } from "discord.js";
 import { DiscordCommand } from "../discord";
 import { throwError } from "../error";
+import { requireStaff } from "../authorization";
 
 const GET_RANKING_POINTS: DiscordCommand = {
   name: "get_ranking_points",
-  description: "[ADMIN] Aperçu du barème automatique pour un nombre d'équipes",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Aperçu du barème automatique pour un nombre d'équipes",
   options: [
     {
       name: "number_of_teams",
@@ -33,6 +32,7 @@ const GET_RANKING_POINTS: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const number_of_teams = interaction.options.getInteger("number_of_teams")!;
     const points = calculateRankingPoints(number_of_teams);
@@ -47,8 +47,7 @@ const GET_RANKING_POINTS: DiscordCommand = {
 
 const GIVE_BONUS_POINTS: DiscordCommand = {
   name: "give_bonus_points",
-  description: "[ADMIN] Give bonus points to a participant",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Give bonus points to a participant",
   options: [
     {
       name: "participant",
@@ -70,6 +69,7 @@ const GIVE_BONUS_POINTS: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const participant = await getParticipantFromDiscordId(
       interaction.options.getUser("participant")!.id,
@@ -94,8 +94,7 @@ const GIVE_BONUS_POINTS: DiscordCommand = {
 
 const BONUS_POINTS: DiscordCommand = {
   name: "bonus_points",
-  description: "[ADMIN] See what bonus points a participant has.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] See what bonus points a participant has.",
   options: [
     {
       name: "participant",
@@ -105,6 +104,7 @@ const BONUS_POINTS: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const participant = await getParticipantFromDiscordId(
       interaction.options.getUser("participant")!.id,
@@ -126,8 +126,7 @@ const BONUS_POINTS: DiscordCommand = {
 
 const REMOVE_BONUS_POINTS: DiscordCommand = {
   name: "remove_bonus_points",
-  description: "Remove bonus points from a user.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Remove bonus points from a user.",
   options: [
     {
       name: "participant",
@@ -143,6 +142,7 @@ const REMOVE_BONUS_POINTS: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const participant = await getParticipantFromDiscordId(
       interaction.options.getUser("participant")!.id,
@@ -168,9 +168,9 @@ const REMOVE_BONUS_POINTS: DiscordCommand = {
 
 const LIST_BONUS_POINTS: DiscordCommand = {
   name: "list_bonus_points",
-  description: "[ADMIN] List all bonus points in the database.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] List all bonus points in the database.",
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const bps = await getAllBonusPoints();
 

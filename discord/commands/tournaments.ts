@@ -24,11 +24,11 @@ import {
 import {
   ApplicationCommandOptionType,
   MessageFlags,
-  PermissionFlagsBits,
 } from "discord.js";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 import { notifyTournament } from "../logging";
+import { requireStaff } from "../authorization";
 import { _deleteTeam } from "./teams";
 
 async function tournamentDataAsString(id: number): Promise<string> {
@@ -52,7 +52,7 @@ async function tournamentDataAsString(id: number): Promise<string> {
     `Amount: \`${participants.length}\`\n` +
     participants.map((p) => `- <@${p.discord_id}>\n`).join("") +
     (ranking.length > 0
-      ? `### Final ranking (points: admins only)\n` +
+      ? `### Final ranking (points: staff only)\n` +
         ranking
           .map(
             (r) =>
@@ -88,8 +88,7 @@ const LIST_TOURNAMENTS: DiscordCommand = {
 
 const CREATE_TOURNAMENT: DiscordCommand = {
   name: "create_tournament",
-  description: "[ADMIN] Create a new tournament",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Create a new tournament",
   options: [
     {
       name: "name",
@@ -105,6 +104,7 @@ const CREATE_TOURNAMENT: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament_name = interaction.options
       .getString("name")
@@ -138,8 +138,7 @@ const CREATE_TOURNAMENT: DiscordCommand = {
 
 const START_TOURNAMENT: DiscordCommand = {
   name: "start_tournament",
-  description: "Débute un tournoi",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Débute un tournoi",
   options: [
     {
       name: "tournoi",
@@ -201,6 +200,7 @@ const START_TOURNAMENT: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament = await getTournamentFromName(
       interaction.options.getString("tournoi")!,
@@ -283,8 +283,7 @@ const START_TOURNAMENT: DiscordCommand = {
 
 const DELETE_TOURNAMENT: DiscordCommand = {
   name: "delete_tournament",
-  description: "[ADMIN] Delete a tournament",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Delete a tournament",
   options: [
     {
       name: "tournament",
@@ -294,6 +293,7 @@ const DELETE_TOURNAMENT: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament_name = interaction.options.getString("tournament");
     const tournament = await getTournamentFromName(tournament_name!);
@@ -311,8 +311,7 @@ const DELETE_TOURNAMENT: DiscordCommand = {
 
 const TOURNAMENT_DATA: DiscordCommand = {
   name: "tournament_data",
-  description: "[ADMIN] Show data about a tournament.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Show data about a tournament.",
   options: [
     {
       name: "tournament",
@@ -322,6 +321,7 @@ const TOURNAMENT_DATA: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament_name = interaction.options.getString("tournament");
     const tournament = await getTournamentFromName(tournament_name!);

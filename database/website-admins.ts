@@ -1,5 +1,11 @@
 import { openDatabase } from "./main";
 
+export type WebsiteAdminAccess = {
+  discord_id: string;
+  username: string | null;
+  granted_by: string;
+};
+
 export async function isWebsiteAdmin(discord_id: string): Promise<boolean> {
   const conn = await openDatabase();
   return Boolean(
@@ -9,6 +15,18 @@ export async function isWebsiteAdmin(discord_id: string): Promise<boolean> {
       )
       .get(discord_id),
   );
+}
+
+export async function getWebsiteAdmins(): Promise<WebsiteAdminAccess[]> {
+  const conn = await openDatabase();
+  return conn
+    .prepare<[], WebsiteAdminAccess>(
+      `SELECT wa.discord_id, p.username, wa.granted_by
+       FROM website_admins wa
+       LEFT JOIN participants p ON p.discord_id = wa.discord_id
+       ORDER BY COALESCE(p.username, wa.discord_id)`,
+    )
+    .all();
 }
 
 export async function grantWebsiteAdmin(

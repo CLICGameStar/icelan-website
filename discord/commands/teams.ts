@@ -26,7 +26,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   MessageFlags,
-  PermissionFlagsBits,
   type Guild,
   type GuildMemberRoleManager,
   type TextChannel,
@@ -38,6 +37,7 @@ import {
 } from "../discord";
 import { throwError } from "../error";
 import { notify, USERS_CHANNEL_ID } from "../logging";
+import { requireStaff } from "../authorization";
 import { getGuildMember } from "./participants";
 
 async function teamDataAsString(id: number): Promise<string> {
@@ -252,9 +252,9 @@ const DELETE_TEAM: DiscordCommand = {
 
 const LIST_TEAMS: DiscordCommand = {
   name: "list_teams",
-  description: "[ADMIN] Lists all of the teams",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Lists all of the teams",
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const teams = await getTeams();
     await interaction.editReply(

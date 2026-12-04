@@ -19,6 +19,7 @@ import {
 } from "../discord";
 import { throwError } from "../error";
 import { LOG_CHANNEL_ID, notifyTeam, notifyTim } from "../logging";
+import { requireStaff } from "../authorization";
 
 const SQL_QUERY: DiscordCommand = {
   name: "sql_query",
@@ -108,8 +109,7 @@ const CLEAR_DATABASE: DiscordCommand = {
 const PING_TEAM: DiscordCommand = {
   name: "ping_team",
   description:
-    "[ADMIN] Send a message as NICeLAN that will ping the concerned team.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+    "[STAFF] Send a message as NICeLAN that will ping the concerned team.",
   options: [
     {
       name: "team",
@@ -125,6 +125,7 @@ const PING_TEAM: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const message = interaction.options.getString("message");
     const team = await getTeamFromName(interaction.options.getString("team")!);
@@ -135,7 +136,7 @@ const PING_TEAM: DiscordCommand = {
         message: "Team not found.",
       });
     }
-    notifyTeam(team.id, message!);
+    await notifyTeam(team.id, message!);
     await interaction.editReply({ content: "Equipe notifiée." });
   },
 };
@@ -143,8 +144,7 @@ const PING_TEAM: DiscordCommand = {
 const PING_TIM: DiscordCommand = {
   name: "ping_tim",
   description:
-    "[ADMIN] Send a message as NICeLAN that will ping the concerned tim.",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+    "[STAFF] Send a message as NICeLAN that will ping the concerned tim.",
   options: [
     {
       name: "message",
@@ -154,9 +154,10 @@ const PING_TIM: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const message = interaction.options.getString("message");
-    notifyTim(message!);
+    await notifyTim(message!);
     await interaction.editReply({ content: "Tim notifié." });
   },
 };

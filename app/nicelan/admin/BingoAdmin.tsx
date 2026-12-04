@@ -166,7 +166,7 @@ function ChallengeEditor({
       </select>
       <button
         type="submit"
-        className="border border-primary px-3 py-2 font-bold"
+        className="button-feedback border border-primary px-3 py-2 font-bold"
       >
         Enregistrer
       </button>
@@ -306,6 +306,16 @@ export default function BingoAdmin() {
   const challengesById = [...(overview?.challenges ?? [])].sort(
     (a, b) => a.challenge_id - b.challenge_id,
   );
+  const challengeCompletionCounts = new Map<number, number>();
+  for (const participant of overview?.participants ?? []) {
+    for (const challengeId of participant.completed_challenge_ids) {
+      challengeCompletionCounts.set(
+        challengeId,
+        (challengeCompletionCounts.get(challengeId) ?? 0) + 1,
+      );
+    }
+  }
+  const totalParticipants = overview?.participants.length ?? 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
@@ -330,7 +340,7 @@ export default function BingoAdmin() {
           <button
             type="submit"
             disabled={savingBonus}
-            className="border border-primary px-4 py-2 font-bold disabled:opacity-50"
+            className="button-feedback border border-primary px-4 py-2 font-bold disabled:opacity-50"
           >
             Enregistrer le bonus
           </button>
@@ -403,6 +413,36 @@ export default function BingoAdmin() {
                 ))}
                 <th className="min-w-20 border-b border-primary px-3 py-3">
                   Points
+                </th>
+              </tr>
+              <tr className="text-xs">
+                <th
+                  scope="row"
+                  className="sticky left-0 z-20 border-b border-primary bg-background px-3 py-2 text-left"
+                >
+                  Validé / total
+                </th>
+                {challengesById.map((challenge) => {
+                  const completedCount =
+                    challengeCompletionCounts.get(challenge.challenge_id) ?? 0;
+                  return (
+                    <th
+                      key={challenge.challenge_id}
+                      scope="col"
+                      title={`${completedCount} participant·e·s sur ${totalParticipants} ont validé ce défi`}
+                      aria-label={`Défi ${String(challenge.challenge_id).padStart(2, "0")} : ${completedCount} participant·e·s sur ${totalParticipants}`}
+                      className="whitespace-nowrap border-b border-primary px-1 py-2"
+                    >
+                      {completedCount}/{totalParticipants}
+                    </th>
+                  );
+                })}
+                <th
+                  scope="col"
+                  aria-label="Aucun total pour cette colonne"
+                  className="border-b border-primary px-3 py-2"
+                >
+                  -
                 </th>
               </tr>
             </thead>

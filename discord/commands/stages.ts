@@ -6,12 +6,12 @@ import { getTournamentFromName, type Tournament } from "@/database/tournaments";
 import {
   ApplicationCommandOptionType,
   MessageFlags,
-  PermissionFlagsBits,
 } from "discord.js";
 import { replyChunked } from "../chunk";
 import type { DiscordCommand } from "../discord";
 import { throwError } from "../error";
 import { logToDiscord, notifyTournament } from "../logging";
+import { requireStaff } from "../authorization";
 
 export async function tournamentOrThrow(name: string): Promise<Tournament> {
   const tournament = await getTournamentFromName(name);
@@ -34,8 +34,7 @@ const tournamentOption = {
 
 const SET_RANKING: DiscordCommand = {
   name: "set_ranking",
-  description: "[ADMIN] Fixe le classement d'un tournoi manuel",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Fixe le classement d'un tournoi manuel",
   options: [
     tournamentOption,
     {
@@ -46,6 +45,7 @@ const SET_RANKING: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament = await tournamentOrThrow(interaction.options.getString("tournoi")!);
     if (tournament.state === "opened") {
@@ -90,8 +90,7 @@ const SET_RANKING: DiscordCommand = {
 
 const SET_FFA_SCORES: DiscordCommand = {
   name: "set_ffa_scores",
-  description: "[ADMIN] Enregistre les scores d'un match FFA (classement cumulé)",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Enregistre les scores d'un match FFA (classement cumulé)",
   options: [
     tournamentOption,
     {
@@ -117,6 +116,7 @@ const SET_FFA_SCORES: DiscordCommand = {
     },
   ],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament = await tournamentOrThrow(interaction.options.getString("tournoi")!);
     if (tournament.state === "opened") {
@@ -177,15 +177,15 @@ const SET_FFA_SCORES: DiscordCommand = {
 
 const END_TOURNAMENT: DiscordCommand = {
   name: "end_tournament",
-  description: "[ADMIN] Termine un tournoi ou speedrun : classement final officiel et points",
-  defaultMemberPermissions: PermissionFlagsBits.Administrator,
+  description: "[STAFF] Termine un tournoi ou speedrun : classement final officiel et points",
   options: [tournamentOption],
   async handler(interaction) {
+    if (!(await requireStaff(interaction))) return;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const tournament = await tournamentOrThrow(interaction.options.getString("tournoi")!);
     const ranking = await endTournament(tournament.id);
 
-    // Admins see the points; players never do.
+    // Staff see the points; players never do.
     await replyChunked(
       interaction,
       `## \`${tournament.name}\` est terminé\n` +

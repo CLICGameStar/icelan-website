@@ -65,7 +65,11 @@ export default async function NicelanLayout({
               </Link>
               {adminSession ? (
                 <form action="/api/nicelan/admin/auth/logout" method="post">
-                  <button type="submit" style={{ color: "#0a0a0a" }}>
+                  <button
+                    type="submit"
+                    className="button-feedback"
+                    style={{ color: "#0a0a0a" }}
+                  >
                     Déconnexion
                   </button>
                 </form>
